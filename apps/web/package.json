@@ -10,10 +10,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@crevo/shared": "workspace:*",
+    "hls.js": "^1.7.4",
     "next": "16.5.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "@crevo/shared": "workspace:*"
+    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@types/node": "^20",

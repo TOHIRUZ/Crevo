@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import type { PostView } from '@crevo/shared';
-import { api, errorText } from '../../lib/api';
+import { api, creatorPath, errorText } from '../../lib/api';
 import f from '../_auth/form.module.css';
 import { useMe } from '../_auth/useMe';
 import { mediaSummary, postStatus, visibilityLabels } from './format';
@@ -63,7 +63,9 @@ export function StudioHome() {
       <div className={s.head}>
         <div>
           <h1 className={f.title}>Публикации</h1>
-          <p className={f.lead}>crevo.uz/@{me.creatorProfile.handle}</p>
+          <p className={f.lead}>
+            <Link href={creatorPath(me.creatorProfile.handle)}>crevo.uz/@{me.creatorProfile.handle} →</Link>
+          </p>
         </div>
         <Link href="/studio/post" className={s.btn}>
           + Новый пост

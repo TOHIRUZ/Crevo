@@ -6,7 +6,7 @@ import type {
   UpdateTierInput,
 } from '@crevo/shared';
 import { conflict, forbidden, notFound } from '../common/errors.js';
-import type { Viewer } from '../domain/access.js';
+import { type Viewer, isSubscriptionEntitled } from '../domain/access.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 /** id профиля автора или 403, если зритель не автор. */
@@ -43,7 +43,7 @@ export class CreatorsService {
     });
   }
 
-  async publicProfile(handle: string) {
+  async publicProfile(handle: string, viewer: Viewer | null = null) {
     const profile = await this.db.creatorProfile.findUnique({
       where: { handle: handle.toLowerCase() },
       include: {
@@ -59,7 +59,33 @@ export class CreatorsService {
       },
     });
     const { userId: _userId, ...rest } = profile;
-    return { ...rest, subscriberCount };
+    return {
+      ...rest,
+      subscriberCount,
+      viewer: viewer ? await this.viewerState(viewer, profile.id) : null,
+    };
+  }
+
+  /** Что видит вошедший зритель на странице автора: своя ли это страница и его подписка. */
+  private async viewerState(viewer: Viewer, creatorId: string) {
+    const sub = await this.db.subscription.findUnique({
+      where: {
+        subscriberId_creatorId: { subscriberId: viewer.userId, creatorId },
+      },
+      include: { tier: { select: { id: true, title: true, level: true } } },
+    });
+    return {
+      isOwner: viewer.creatorProfileId === creatorId,
+      subscription:
+        sub && isSubscriptionEntitled({ ...sub, tierLevel: sub.tier.level })
+          ? {
+              id: sub.id,
+              status: sub.status,
+              currentPeriodEnd: sub.currentPeriodEnd,
+              tier: sub.tier,
+            }
+          : null,
+    };
   }
 
   /** Тариф с кратким профилем автора: для страницы оформления подписки. */

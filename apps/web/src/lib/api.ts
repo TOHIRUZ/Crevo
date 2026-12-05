@@ -149,7 +149,7 @@ export type Subscription = {
 };
 
 export type MySubscription = Subscription & {
-  creator: { id: string; handle: string; displayName: string };
+  creator: { id: string; handle: string; displayName: string; avatarUrl: string | null };
   paymentMethod: { id: string; provider: CardProvider; cardMask: string | null; removedAt: string | null } | null;
 };
 
@@ -172,3 +172,39 @@ export const providerNames: Record<CardProvider, string> = { payme: 'Payme', cli
 export function formatSum(tiyin: number): string {
   return `${new Intl.NumberFormat('ru-RU').format(tiyin / 100).replace(/\u00a0/g, ' ')} сум`;
 }
+
+// Страница автора и лента
+
+export type CreatorTier = {
+  id: string;
+  title: string;
+  description: string;
+  priceMonthlyTiyin: number;
+  level: number;
+};
+
+export type CreatorPage = {
+  id: string;
+  handle: string;
+  displayName: string;
+  bio: string;
+  avatarUrl: string | null;
+  coverUrl: string | null;
+  subscriberCount: number;
+  tiers: CreatorTier[];
+  /** null для гостя. */
+  viewer: {
+    isOwner: boolean;
+    subscription: {
+      id: string;
+      status: Subscription['status'];
+      currentPeriodEnd: string;
+      tier: { id: string; title: string; level: number };
+    } | null;
+  } | null;
+};
+
+export type CreatorRef = { id: string; handle: string; displayName: string; avatarUrl: string | null };
+
+/** Адрес страницы автора. */
+export const creatorPath = (handle: string) => `/@${handle}`;

@@ -5,6 +5,7 @@ import { use, useCallback, useEffect, useState, type FormEvent } from 'react';
 import { addCardSchema } from '@crevo/shared';
 import {
   api,
+  creatorPath,
   ApiRequestError,
   errorText,
   formatSum,
@@ -202,8 +203,11 @@ export function Checkout({ params }: { params: Promise<{ tierId: string }> }) {
           {end ? `, следующее списание ${end}` : ''}.
         </p>
         <div className={s.actions} style={{ width: '100%' }}>
-          <Link href="/account" className={s.linkBtn}>
-            В кабинет
+          <Link href={creatorPath(tier.creator.handle)} className={s.linkBtn}>
+            Открыть страницу автора
+          </Link>
+          <Link href="/feed" className={s.secondary}>
+            Перейти в ленту
           </Link>
         </div>
       </div>

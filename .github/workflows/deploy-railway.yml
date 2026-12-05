@@ -1,0 +1,73 @@
+# Автодеплой на Railway (staging) после пуша в main.
+# Нужен секрет репозитория RAILWAY_TOKEN: токен проекта Railway для окружения staging
+# (Railway → проект crevo → Settings → Tokens). ID сервисов не секретны.
+name: Deploy to Railway
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      all:
+        description: "Задеплоить все сервисы, даже без изменений"
+        type: boolean
+        default: true
+
+concurrency:
+  group: railway-staging
+  cancel-in-progress: false
+
+env:
+  RAILWAY_ENVIRONMENT_ID: c3495234-5a9a-4bc1-a265-f3a5a6dd7701
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      api: ${{ steps.filter.outputs.api }}
+      web: ${{ steps.filter.outputs.web }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            api:
+              - 'apps/api/**'
+              - 'packages/**'
+              - 'pnpm-lock.yaml'
+            web:
+              - 'apps/web/**'
+              - 'packages/**'
+              - 'pnpm-lock.yaml'
+
+  deploy:
+    needs: changes
+    runs-on: ubuntu-latest
+    container: ghcr.io/railwayapp/cli:latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: api
+            service: 319723b1-16c7-4f9d-acbc-8169d07163f5
+            part: api
+          - name: renew-subscriptions
+            service: f3dfc7c0-bbc1-4788-b1c9-4bd7fadb2a0b
+            part: api
+          - name: web
+            service: 1543dfe1-8675-464e-8618-f305ac8913fb
+            part: web
+    name: deploy ${{ matrix.name }}
+    env:
+      RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.all || needs.changes.outputs[matrix.part] == 'true'
+      - name: railway up
+        if: github.event_name == 'workflow_dispatch' && inputs.all || needs.changes.outputs[matrix.part] == 'true'
+        run: |
+          if [ -z "$RAILWAY_TOKEN" ]; then
+            echo "::error::Нет секрета RAILWAY_TOKEN в настройках репозитория"; exit 1
+          fi
+          railway up --ci --service "${{ matrix.service }}" --environment "$RAILWAY_ENVIRONMENT_ID"

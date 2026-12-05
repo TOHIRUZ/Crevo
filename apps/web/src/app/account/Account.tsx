@@ -33,7 +33,7 @@ export function Account() {
           <span className={s.muted}>Ваша страница автора</span>
           <strong>{creatorProfile.displayName}</strong>
           <span className={s.muted}>crevo.uz/@{creatorProfile.handle}</span>
-          <span className={s.hint}>Тарифы, публикации и статистика появятся здесь в следующих версиях.</span>
+          <span className={s.hint}>Тарифы и статистика появятся здесь в следующих версиях.</span>
         </div>
       ) : (
         <div className={s.box}>
@@ -43,6 +43,11 @@ export function Account() {
       )}
 
       <div className={s.actions}>
+        {creatorProfile && (
+          <Link href="/studio" className={s.linkBtn}>
+            Публикации
+          </Link>
+        )}
         {!creatorProfile && (
           <Link href="/creator/new" className={s.linkBtn}>
             Создать страницу автора

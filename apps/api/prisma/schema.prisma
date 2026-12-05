@@ -71,6 +71,7 @@ model CreatorProfile {
   tiers         Tier[]
   posts         Post[]
   subscriptions Subscription[]
+  media         Media[]
 }
 
 /// Ежемесячный тариф автора. level задаёт иерархию: подписка уровня N открывает посты уровней <= N.
@@ -128,8 +129,8 @@ model Post {
   /// Превью видно всем, даже без доступа.
   teaser      String         @default("")
   body        String
-  /// Ссылки на медиа (видео/фото). Само хранение и выдача подписанных URL будут отдельно.
-  mediaUrls   String[]       @default([])
+  /// Черновик видит только автор.
+  draft       Boolean        @default(false)
   visibility  PostVisibility @default(subscribers)
   minTierId   String?
   minTier     Tier?          @relation(fields: [minTierId], references: [id])
@@ -137,5 +138,50 @@ model Post {
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
+  media Media[]
+
   @@index([creatorId, publishedAt])
+}
+
+enum MediaKind {
+  image
+  video
+}
+
+enum MediaStatus {
+  uploading // ждём файл от клиента
+  processing // видео в Mux перекодируется
+  ready
+  errored
+}
+
+/// Фото или видео автора. Сначала загружается, потом прикрепляется к посту (postId).
+/// Фото (и видео в тестовом режиме без Mux) лежат в объектном хранилище по storageKey,
+/// видео в Mux: muxUploadId -> muxAssetId -> muxPlaybackId (подписанное воспроизведение).
+model Media {
+  id            String         @id @default(cuid())
+  creatorId     String
+  creator       CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  postId        String?
+  post          Post?          @relation(fields: [postId], references: [id], onDelete: SetNull)
+  /// Порядок в посте.
+  position      Int            @default(0)
+  kind          MediaKind
+  status        MediaStatus    @default(uploading)
+  contentType   String
+  sizeBytes     BigInt
+  fileName      String         @default("")
+  storageKey    String?
+  muxUploadId   String?        @unique
+  muxAssetId    String?        @unique
+  muxPlaybackId String?
+  width         Int?
+  height        Int?
+  durationSec   Float?
+  errorMessage  String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([postId, position])
+  @@index([creatorId, createdAt])
 }

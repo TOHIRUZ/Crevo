@@ -1,0 +1,136 @@
+// Видео: Mux (Direct Upload + подписанное воспроизведение, без DRM по решению владельца).
+// Без ключей Mux работает тестовый режим: видео хранится как обычный файл в ObjectStorage.
+import { createHmac, createSign, timingSafeEqual } from 'node:crypto';
+
+export const VIDEO_PROVIDER = Symbol('VIDEO_PROVIDER');
+
+export interface VideoPlayback {
+  streamUrl: string;
+  posterUrl: string;
+}
+
+export interface MuxConfig {
+  tokenId: string;
+  tokenSecret: string;
+  webhookSecret: string;
+  signingKeyId: string;
+  /** Приватный ключ подписи из Mux: PEM, как есть или в base64. */
+  signingPrivateKey: string;
+  /** Откуда браузер загружает файл (CORS у Mux). */
+  corsOrigin: string;
+}
+
+export interface VideoProvider {
+  readonly kind: 'mux' | 'file';
+}
+
+/** Тестовый режим: видео загружается в ObjectStorage и отдаётся файлом целиком. */
+export class FileVideoProvider implements VideoProvider {
+  readonly kind = 'file' as const;
+}
+
+const MUX_API = 'https://api.mux.com';
+
+export class MuxVideoProvider implements VideoProvider {
+  readonly kind = 'mux' as const;
+  private readonly privateKey: string;
+
+  constructor(
+    private readonly cfg: MuxConfig,
+    private readonly fetchImpl: typeof fetch = fetch,
+  ) {
+    const raw = cfg.signingPrivateKey.trim();
+    this.privateKey = raw.startsWith('-----')
+      ? raw
+      : Buffer.from(raw, 'base64').toString('utf8');
+  }
+
+  private async call<T>(method: string, path: string, body?: unknown) {
+    const auth = Buffer.from(
+      `${this.cfg.tokenId}:${this.cfg.tokenSecret}`,
+    ).toString('base64');
+    const res = await this.fetchImpl(`${MUX_API}${path}`, {
+      method,
+      headers: {
+        Authorization: `Basic ${auth}`,
+        'Content-Type': 'application/json',
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (!res.ok && res.status !== 404) {
+      throw new Error(
+        `Mux ${method} ${path}: ${res.status} ${await res.text()}`,
+      );
+    }
+    return res.status === 204 || res.status === 404
+      ? null
+      : ((await res.json()) as T);
+  }
+
+  /** Создаёт Direct Upload; mediaId уходит в passthrough и возвращается в вебхуках. */
+  async createUpload(mediaId: string) {
+    const res = await this.call<{ data: { id: string; url: string } }>(
+      'POST',
+      '/video/v1/uploads',
+      {
+        cors_origin: this.cfg.corsOrigin,
+        new_asset_settings: {
+          playback_policies: ['signed'],
+          passthrough: mediaId,
+        },
+      },
+    );
+    if (!res) throw new Error('Mux upload not created');
+    return { uploadId: res.data.id, url: res.data.url };
+  }
+
+  async deleteAsset(assetId: string) {
+    await this.call('DELETE', `/video/v1/assets/${assetId}`);
+  }
+
+  async cancelUpload(uploadId: string) {
+    await this.call('PUT', `/video/v1/uploads/${uploadId}/cancel`).catch(
+      () => undefined, // уже завершена или отменена
+    );
+  }
+
+  /** JWT RS256 для подписанного воспроизведения: aud v = видео, t = картинка-превью. */
+  private token(playbackId: string, aud: 'v' | 't', exp: number) {
+    const enc = (o: object) =>
+      Buffer.from(JSON.stringify(o)).toString('base64url');
+    const head = enc({ alg: 'RS256', typ: 'JWT', kid: this.cfg.signingKeyId });
+    const body = enc({ sub: playbackId, aud, exp, kid: this.cfg.signingKeyId });
+    const sig = createSign('RSA-SHA256')
+      .update(`${head}.${body}`)
+      .sign(this.privateKey, 'base64url');
+    return `${head}.${body}.${sig}`;
+  }
+
+  playback(playbackId: string, expiresAt: Date): VideoPlayback {
+    const exp = Math.floor(expiresAt.getTime() / 1000);
+    return {
+      streamUrl: `https://stream.mux.com/${playbackId}.m3u8?token=${this.token(playbackId, 'v', exp)}`,
+      posterUrl: `https://image.mux.com/${playbackId}/thumbnail.jpg?token=${this.token(playbackId, 't', exp)}`,
+    };
+  }
+
+  /** Заголовок mux-signature: "t=<unix>,v1=<hex hmac sha256 от `${t}.${body}`>". */
+  verifyWebhook(rawBody: Buffer, header: string | undefined, now = Date.now()) {
+    if (!header) return false;
+    const parts = Object.fromEntries(
+      header.split(',').map((p) => p.split('=', 2) as [string, string]),
+    );
+    const t = Number(parts.t);
+    // Защита от повтора старого запроса: не старше 5 минут.
+    if (!parts.v1 || !Number.isFinite(t) || Math.abs(now / 1000 - t) > 300) {
+      return false;
+    }
+    const expected = createHmac('sha256', this.cfg.webhookSecret)
+      .update(`${parts.t}.`)
+      .update(rawBody)
+      .digest('hex');
+    const a = Buffer.from(expected);
+    const b = Buffer.from(parts.v1);
+    return a.length === b.length && timingSafeEqual(a, b);
+  }
+}

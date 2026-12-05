@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_MEDIA_PER_POST, mediaViewSchema } from './media.js';
 
 export const postVisibilitySchema = z.enum([
   'public', // видят все, включая гостей
@@ -19,16 +20,28 @@ export const accessReasonSchema = z.enum([
 ]);
 export type AccessReason = z.infer<typeof accessReasonSchema>;
 
-const postFields = z.object({
+/** Поля поста без значений по умолчанию: на них строится частичное изменение. */
+const postFieldsBase = z.object({
   title: z.string().trim().min(1).max(200),
   /** Превью видно всем, даже без доступа. */
-  teaser: z.string().max(1000).default(''),
+  teaser: z.string().max(1000),
   body: z.string().max(100_000),
-  mediaUrls: z.array(z.string().url()).max(50).default([]),
-  visibility: postVisibilitySchema.default('subscribers'),
+  /** id загруженных файлов (POST /media/uploads) в порядке показа. */
+  mediaIds: z.array(z.string()).max(MAX_MEDIA_PER_POST),
+  /** Черновик видит только автор. */
+  draft: z.boolean(),
+  visibility: postVisibilitySchema,
   minTierId: z.string().nullish(),
   /** Отложенная публикация. По умолчанию сразу. */
-  publishedAt: z.coerce.date().optional(),
+  publishedAt: z.coerce.date(),
+});
+
+const postFields = postFieldsBase.extend({
+  teaser: postFieldsBase.shape.teaser.default(''),
+  mediaIds: postFieldsBase.shape.mediaIds.default([]),
+  draft: postFieldsBase.shape.draft.default(false),
+  visibility: postVisibilitySchema.default('subscribers'),
+  publishedAt: postFieldsBase.shape.publishedAt.optional(),
 });
 
 const tierRule = (p: {
@@ -43,12 +56,16 @@ const tierRuleError = {
 export const createPostSchema = postFields.refine(tierRule, tierRuleError);
 export type CreatePostInput = z.infer<typeof createPostSchema>;
 
-/** Частичное изменение; правило про minTierId API проверяет на итоговом посте. */
-export const updatePostSchema = postFields.partial();
+/**
+ * Частичное изменение: меняются только переданные поля (без значений по умолчанию,
+ * иначе PATCH с одним заголовком сбрасывал бы превью и доступ).
+ * Правило про minTierId API проверяет на итоговом посте.
+ */
+export const updatePostSchema = postFieldsBase.partial();
 export type UpdatePostInput = z.infer<typeof updatePostSchema>;
 export const validatePostTierRule = tierRule;
 
-/** Пост в ответе API. Закрытый пост приходит без body и mediaUrls. */
+/** Пост в ответе API. Закрытый пост приходит без body и media, но со счётчиком вложений. */
 export const postViewSchema = z.object({
   id: z.string(),
   creatorId: z.string(),
@@ -62,6 +79,9 @@ export const postViewSchema = z.object({
   locked: z.boolean(),
   accessReason: accessReasonSchema,
   body: z.string().nullable(),
-  mediaUrls: z.array(z.string()),
+  draft: z.boolean(),
+  media: z.array(mediaViewSchema),
+  /** Сколько фото и видео в посте: видно и в закрытом посте («3 фото, 1 видео»). */
+  mediaCount: z.object({ image: z.number(), video: z.number() }),
 });
 export type PostView = z.infer<typeof postViewSchema>;

@@ -63,6 +63,11 @@ export class CreatorsController {
     return this.creators.createTier(viewer, body);
   }
 
+  @Get('tiers/:id')
+  tier(@Param('id') id: string) {
+    return this.creators.publicTier(id);
+  }
+
   @Patch('tiers/:id')
   @UseGuards(AuthGuard)
   updateTier(

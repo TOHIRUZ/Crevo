@@ -3,7 +3,8 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Crevo',
-  description: 'Подписки на закрытый контент авторов',
+  description:
+    'Crevo: подписки на закрытый контент любимых авторов. Видео, уроки и посты на сайте, в приложениях и на Smart TV.',
 };
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {

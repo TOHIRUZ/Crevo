@@ -29,6 +29,8 @@ pnpm --filter @crevo/api jobs:renew                # продление подп
 | `CreatorProfile` | Страница автора: `handle`, имя, био, аватар, обложка. Создаётся через `POST /creators`, роль становится `creator`.                                |
 | `Tier`           | Ежемесячный тариф: `priceMonthlyTiyin` (цена в тийинах), `level` для иерархии. Не удаляется, а архивируется.                                      |
 | `Subscription`   | Одна запись на пару подписчик–автор. Статусы: `active`, `past_due`, `canceled`, `expired`. Поле `provider`: payme, click, app_store, google_play. |
+| `PaymentMethod`  | Привязанная карта (Payme или Click): токен провайдера и маска номера. Номер карты не хранится. Годится для оплаты после кода из SMS.              |
+| `Payment`        | Каждое списание: `initial` (оформление, смена тарифа) или `renewal`; статус `pending`, `succeeded`, `failed`. История и основа выплат авторам.     |
 | `Post`           | Пост. Видимость: `public`, `subscribers` (любая подписка), `tier` (тариф `minTier` или выше). Можно отложить публикацию через `publishedAt`.      |
 
 ## Правила доступа (`src/domain/access.ts`)
@@ -54,7 +56,14 @@ pnpm --filter @crevo/api jobs:renew                # продление подп
 | GET           | `/creators/:handle`                                      | все (профиль + активные тарифы + число подписчиков) |
 | POST          | `/creators/me/tiers`                                     | автор                                               |
 | PATCH         | `/tiers/:id`                                             | автор (имя, описание, архив)                        |
-| POST          | `/tiers/:id/subscribe`                                   | вошедший (оформить или сменить тариф)               |
+| GET           | `/tiers/:id`                                             | все (тариф и автор, для страницы оплаты)            |
+| GET           | `/payments/providers`                                    | все (Payme, Click; `live: false` = тестовый режим)  |
+| GET, POST     | `/me/payment-methods`                                    | вошедший (карты; POST `{provider, number, expire}`) |
+| POST          | `/me/payment-methods/:id/verify`, `.../resend`           | владелец карты (код из SMS)                         |
+| DELETE        | `/me/payment-methods/:id`                                | владелец карты                                      |
+| POST          | `/tiers/:id/subscribe`                                   | вошедший, тело `{paymentMethodId}`                  |
+| GET           | `/payments/:id`, `/me/payments`                          | плательщик (pending сверяется с провайдером)        |
+| POST          | `/subscriptions/:id/payment-method`                      | владелец подписки (сменить карту)                   |
 | GET           | `/me/subscriptions`                                      | вошедший                                            |
 | POST          | `/subscriptions/:id/cancel`, `/subscriptions/:id/resume` | владелец подписки                                   |
 | POST          | `/posts`                                                 | автор                                               |
@@ -66,9 +75,22 @@ pnpm --filter @crevo/api jobs:renew                # продление подп
 
 ## Допущения первой версии (нужно подтвердить)
 
-- **Платежи не подключены.** `PaymentsModule` отдаёт `FakePaymentGateway`, который всегда списывает успешно.
-  Реальные шлюзы Payme/Click (сайт) и App Store / Google Play (приложения) будут реализациями
-  интерфейса `PaymentGateway` в `src/payments/`.
+- **Оплата на сайте: Payme Subscribe API и Click Merchant API** (`src/payments/`). Схема одна:
+  карта -> токен провайдера -> код из SMS -> списания по токену с нашего сервера раз в месяц.
+  Вебхуки не нужны: списание синхронное. Если ответ не пришёл (таймаут), платёж остаётся `pending`
+  и сверяется через `receipts.check` (Payme) или `payment/status` (Click).
+  Ключи только в переменных окружения:
+  - Payme: `PAYME_MERCHANT_ID`, `PAYME_KEY`, `PAYME_TEST=true` для песочницы, `PAYME_ACCOUNT_FIELD` (по умолчанию `order_id`);
+  - Click: `CLICK_SERVICE_ID`, `CLICK_MERCHANT_USER_ID`, `CLICK_SECRET_KEY`.
+  Без ключей провайдер работает через тестовый шлюз (код 666666, карта на 0002 = отказ банка),
+  если `PAYMENTS_ALLOW_FAKE=true` или `NODE_ENV` не `production`.
+  Догадки, которые нужно сверить при подключении: у Payme оплаченный чек имеет `state = 4`;
+  у Click `payment_status = 2` означает оплату, отрицательный статус означает ошибку.
+- **Продление** (`jobs:renew`, по cron раз в час): списание для `past_due` повторяется не чаще раза в сутки,
+  уникальный ключ (подписка + период + день) не даёт двум запускам списать дважды.
+- **Номер карты проходит через наш сервер** к провайдеру и нигде не сохраняется и не логируется.
+  Click требует подписи секретным ключом даже для привязки, поэтому прямой отправки из браузера нет.
+- **Привязка карты**: не больше 5 попыток в час на пользователя (защита от перебора карт и SMS).
 - **Валюта `UZS`**, цены в тийинах (1 сум = 100 тийинов).
 - **Смена тарифа** списывает полную цену нового тарифа и начинает новый период сразу, без пересчёта остатка.
 - **Цену и уровень тарифа менять нельзя**: автор создаёт новый тариф и архивирует старый.
@@ -80,8 +102,8 @@ pnpm --filter @crevo/api jobs:renew                # продление подп
 
 ## Что дальше
 
-- Реальные платёжные шлюзы и вебхуки (Payme, Click, App Store, Google Play).
+- App Store и Google Play (через RevenueCat) для подписок в приложениях.
 - Видео через внешний сервис с подписанными ссылками и DRM.
 - Refresh-токены, вход через Apple/Google, вход на ТВ по коду.
 - Выплаты авторам и комиссия платформы.
-- Защита от двойного списания: идемпотентные ключи и блокировка задачи продления.
+- Уведомления подписчику о списании и неудачном продлении (email или SMS).

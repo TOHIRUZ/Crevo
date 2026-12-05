@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { clearToken, errorText } from '../../lib/api';
 import s from '../_auth/form.module.css';
 import { useMe } from '../_auth/useMe';
+import { Billing } from './Billing';
 
 const roleLabels = { subscriber: 'Подписчик', creator: 'Автор', admin: 'Администратор' } as const;
 
@@ -41,6 +42,8 @@ export function Account() {
           <span className={s.muted}>Создайте страницу автора и назначьте цену подписки.</span>
         </div>
       )}
+
+      <Billing />
 
       <div className={s.actions}>
         {!creatorProfile && (

@@ -13,6 +13,7 @@ import type { ChargeOutcome, ChargeRequest } from '../payments/gateway.js';
 import { formatSum } from '../payments/gateway.js';
 import { PaymentGateways } from '../payments/payment-gateways.service.js';
 import { PaymentMethodsService } from '../payments/payment-methods.service.js';
+import { PayoutsService } from '../payouts/payouts.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 const withTier = { tier: true } as const;
@@ -38,6 +39,7 @@ export class SubscriptionsService {
     @Inject(PaymentGateways) private readonly gateways: PaymentGateways,
     @Inject(PaymentMethodsService)
     private readonly methods: PaymentMethodsService,
+    @Inject(PayoutsService) private readonly payouts: PayoutsService,
   ) {}
 
   /**
@@ -355,6 +357,10 @@ export class SubscriptionsService {
           : null;
         return { payment: publicPayment(payment), subscription };
       }
+
+      // Доход автора (за вычетом комиссии) начисляем в той же транзакции, что и успех платежа.
+      if (payment.status === 'succeeded')
+        await this.payouts.recordEarning(tx, payment, now);
 
       let subscriptionId = current?.id ?? null;
       if (payment.kind === 'initial' && payment.status === 'succeeded') {

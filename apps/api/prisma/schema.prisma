@@ -55,6 +55,8 @@ model User {
   subscriptions  Subscription[]
   paymentMethods PaymentMethod[]
   payments       Payment[]
+  /// Заявки на выплату, которые этот админ рассмотрел.
+  reviewedPayouts Payout[] @relation("PayoutReviewer")
 }
 
 model CreatorProfile {
@@ -75,6 +77,9 @@ model CreatorProfile {
   subscriptions Subscription[]
   media         Media[]
   payments      Payment[]
+  ledger        LedgerEntry[]
+  payoutCards   PayoutCard[]
+  payouts       Payout[]
 }
 
 /// Ежемесячный тариф автора. level задаёт иерархию: подписка уровня N открывает посты уровней <= N.
@@ -258,7 +263,111 @@ model Payment {
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
+  ledgerEntry LedgerEntry?
+
   @@index([status, createdAt])
   @@index([subscriberId, createdAt])
   @@index([subscriptionId])
+}
+
+// ---------- Доходы и выплаты авторам ----------
+
+enum LedgerKind {
+  earning // доля автора с успешного платежа подписчика
+  payout // заявка на выплату: деньги зарезервированы и списаны с баланса
+  payout_reversal // выплата отклонена, отменена или не прошла: деньги вернулись на баланс
+  adjustment // ручная корректировка (возврат подписчику и т.п.)
+}
+
+/**
+ * Журнал движения денег автора. Баланс автора = сумма amountTiyin его записей.
+ * Записи не меняем и не удаляем: исправления делаются новыми записями.
+ */
+model LedgerEntry {
+  id          String         @id @default(cuid())
+  creatorId   String
+  creator     CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Restrict)
+  kind        LedgerKind
+  /// Сколько получает (+) или теряет (-) автор, в тийинах.
+  amountTiyin Int
+  /// Для earning: сколько заплатил подписчик и сколько удержала платформа.
+  grossTiyin  Int?
+  feeTiyin    Int?
+  /// Комиссия платформы на момент платежа, в сотых долях процента (1000 = 10%).
+  feeBps      Int?
+  /// Платёж подписчика, с которого начислен доход. Один доход на платёж.
+  paymentId   String?        @unique
+  payment     Payment?       @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  payoutId    String?
+  payout      Payout?        @relation(fields: [payoutId], references: [id], onDelete: Restrict)
+  /// С этого момента деньги можно выводить (защитный срок на возвраты и споры по платежу).
+  availableAt DateTime
+  note        String?
+  createdAt   DateTime       @default(now())
+
+  @@unique([payoutId, kind])
+  @@index([creatorId, createdAt])
+  @@index([creatorId, availableAt])
+}
+
+enum PayoutCardBrand {
+  uzcard
+  humo
+}
+
+/**
+ * Карта автора для получения выплат. Полный номер не храним: только токен провайдера выплат и маску.
+ */
+model PayoutCard {
+  id         String          @id @default(cuid())
+  creatorId  String
+  creator    CreatorProfile  @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  brand      PayoutCardBrand
+  /// Через какого провайдера выплат получен токен (fake, manual, ...).
+  provider   String
+  token      String
+  cardMask   String
+  /// Имя держателя, если провайдер его вернул: автор сверяет, что карта его.
+  holderName String?
+  removedAt  DateTime?
+  createdAt  DateTime        @default(now())
+
+  payouts Payout[]
+
+  @@index([creatorId, createdAt])
+}
+
+enum PayoutStatus {
+  requested // автор попросил, ждёт проверки админом
+  processing // одобрено и отправлено провайдеру, ждём ответ
+  paid // деньги на карте автора
+  failed // провайдер отказал, деньги вернулись на баланс
+  rejected // админ отклонил, деньги вернулись на баланс
+  canceled // автор отменил до проверки, деньги вернулись на баланс
+}
+
+model Payout {
+  id               String         @id @default(cuid())
+  creatorId        String
+  creator          CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Restrict)
+  payoutCardId     String
+  payoutCard       PayoutCard     @relation(fields: [payoutCardId], references: [id])
+  amountTiyin      Int
+  status           PayoutStatus   @default(requested)
+  provider         String?
+  providerPayoutId String?
+  error            String?
+  /// Почему админ отклонил (видит автор).
+  rejectReason     String?
+  reviewedById     String?
+  reviewedBy       User?          @relation("PayoutReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt       DateTime?
+  paidAt           DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  ledger LedgerEntry[]
+
+  @@index([creatorId, createdAt])
+  @@index([status, createdAt])
 }

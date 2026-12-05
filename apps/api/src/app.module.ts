@@ -6,6 +6,7 @@ import { CreatorsModule } from './creators/creators.module.js';
 import { HealthModule } from './health/health.module.js';
 import { MediaModule } from './media/media.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
+import { PayoutsModule } from './payouts/payouts.module.js';
 import { PostsModule } from './posts/posts.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
@@ -14,6 +15,7 @@ import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
   imports: [
     PrismaModule,
     PaymentsModule,
+    PayoutsModule,
     AuthModule,
     HealthModule,
     CreatorsModule,

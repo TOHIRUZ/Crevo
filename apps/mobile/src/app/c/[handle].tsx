@@ -1,0 +1,194 @@
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { Image } from 'expo-image';
+import { useEffect, useState } from 'react';
+import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import type { PostView } from '@crevo/shared';
+import { Avatar } from '../../components/Avatar';
+import { PostCard } from '../../components/PostCard';
+import { ErrorBox, Loading, Message } from '../../components/ui';
+import {
+  api,
+  ApiRequestError,
+  errorText,
+  type CreatorPage,
+} from '../../lib/api';
+import { isEntitled, subscriptionStatusText } from '../../lib/format';
+import { useColors } from '../../lib/theme';
+import { usePaged } from '../../lib/usePaged';
+
+const plural = (n: number, one: string, few: string, many: string) => {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+};
+
+/** Страница автора: шапка, статус моей подписки и посты (закрытые с замком). */
+export default function CreatorScreen() {
+  const c = useColors();
+  const { handle } = useLocalSearchParams<{ handle: string }>();
+  const [creator, setCreator] = useState<CreatorPage | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const posts = usePaged<PostView>(
+    handle ? `/creators/${encodeURIComponent(handle)}/posts` : null,
+  );
+
+  useEffect(() => {
+    if (!handle) return;
+    api<CreatorPage>(`/creators/${encodeURIComponent(handle)}`)
+      .then(setCreator)
+      .catch(setError);
+  }, [handle, posts.refreshing]);
+
+  if (error instanceof ApiRequestError && error.status === 404) {
+    return (
+      <Message
+        title="Автор не найден"
+        text={`Страницы @${handle} нет или она удалена.`}
+      />
+    );
+  }
+  if (error)
+    return (
+      <Message title="Не удалось открыть страницу" text={errorText(error)} />
+    );
+  if (!creator) return <Loading />;
+
+  const sub = creator.viewer?.subscription;
+  return (
+    <>
+      <Stack.Screen options={{ title: creator.displayName }} />
+      <FlatList
+        style={{ backgroundColor: c.bg }}
+        contentContainerStyle={styles.list}
+        data={posts.items ?? []}
+        keyExtractor={(p) => p.id}
+        renderItem={({ item }) => <PostCard post={item} />}
+        onEndReached={posts.loadMore}
+        onEndReachedThreshold={0.5}
+        refreshControl={
+          <RefreshControl
+            refreshing={posts.refreshing}
+            onRefresh={posts.reload}
+            tintColor={c.brand}
+          />
+        }
+        ListHeaderComponent={
+          <View style={{ gap: 12, marginBottom: 4 }}>
+            <View
+              style={[
+                styles.hero,
+                { backgroundColor: c.surfaceAlt, borderColor: c.line },
+              ]}
+            >
+              {creator.coverUrl ? (
+                <Image
+                  source={creator.coverUrl}
+                  style={styles.cover}
+                  contentFit="cover"
+                />
+              ) : (
+                <View
+                  style={[
+                    styles.cover,
+                    { backgroundColor: c.brand, opacity: 0.85 },
+                  ]}
+                />
+              )}
+              <View style={styles.heroBody}>
+                <View
+                  style={[styles.avatarRing, { borderColor: c.surfaceAlt }]}
+                >
+                  <Avatar
+                    name={creator.displayName}
+                    url={creator.avatarUrl}
+                    size={84}
+                  />
+                </View>
+                <Text style={[styles.name, { color: c.text }]}>
+                  {creator.displayName}
+                </Text>
+                <Text style={{ color: c.muted, fontSize: 14 }}>
+                  @{creator.handle} · {creator.subscriberCount}{' '}
+                  {plural(
+                    creator.subscriberCount,
+                    'подписчик',
+                    'подписчика',
+                    'подписчиков',
+                  )}
+                </Text>
+                {creator.bio ? (
+                  <Text style={[styles.bio, { color: c.text }]}>
+                    {creator.bio}
+                  </Text>
+                ) : null}
+                {creator.viewer?.isOwner ? (
+                  <Pill text="Это ваша страница" />
+                ) : sub && isEntitled(sub) ? (
+                  <Pill
+                    text={`Вы подписаны · «${sub.tier.title}»`}
+                    sub={subscriptionStatusText(sub)}
+                  />
+                ) : null}
+              </View>
+            </View>
+            {posts.error ? <ErrorBox text={errorText(posts.error)} /> : null}
+          </View>
+        }
+        ListEmptyComponent={
+          posts.items === null ? (
+            <Loading />
+          ) : (
+            <Message
+              title="Постов пока нет"
+              text="Автор ещё ничего не опубликовал."
+            />
+          )
+        }
+      />
+    </>
+  );
+}
+
+function Pill({ text, sub }: { text: string; sub?: string }) {
+  const c = useColors();
+  return (
+    <View style={[styles.pill, { borderColor: c.brand }]}>
+      <Text style={{ color: c.brand, fontWeight: '600', fontSize: 14 }}>
+        {text}
+      </Text>
+      {sub ? <Text style={{ color: c.muted, fontSize: 12 }}>{sub}</Text> : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  list: {
+    padding: 12,
+    gap: 12,
+    maxWidth: 680,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  hero: { borderWidth: 1, borderRadius: 18, overflow: 'hidden' },
+  cover: { width: '100%', height: 120 },
+  heroBody: {
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingBottom: 18,
+    gap: 4,
+    marginTop: -46,
+  },
+  avatarRing: { borderWidth: 4, borderRadius: 50 },
+  name: { fontSize: 22, fontWeight: '700', marginTop: 6 },
+  bio: { fontSize: 15, lineHeight: 21, textAlign: 'center', marginTop: 6 },
+  pill: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    alignItems: 'center',
+    marginTop: 10,
+  },
+});

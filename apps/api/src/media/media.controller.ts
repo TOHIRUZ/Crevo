@@ -137,7 +137,8 @@ export class MediaLocalController {
     if (!storage.verify('GET', key, exp, sig)) throw forbidden('bad_signature');
     res.setHeader('Cache-Control', 'private, max-age=3600');
     // sendFile отдаёт Content-Type по расширению и поддерживает Range (перемотка видео).
-    res.sendFile(storage.pathFor(key), (err) => {
+    // dotfiles: папка по умолчанию .media, без allow express отвечает 404.
+    res.sendFile(storage.pathFor(key), { dotfiles: 'allow' }, (err) => {
       if (err && !res.headersSent) res.status(404).end();
     });
   }

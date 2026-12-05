@@ -1,0 +1,139 @@
+import type { MediaView, PostView } from '@crevo/shared';
+import { API_URL } from './config';
+
+/** Клиент API Crevo. Те же адреса и ответы, что у сайта (apps/web/src/lib/api.ts). */
+
+export type PublicUser = {
+  id: string;
+  email: string;
+  displayName: string;
+  role: 'subscriber' | 'creator' | 'admin';
+  createdAt: string;
+};
+export type CreatorProfile = {
+  id: string;
+  handle: string;
+  displayName: string;
+  bio: string | null;
+};
+export type AuthResult = { token: string; user: PublicUser };
+export type MeResult = {
+  user: PublicUser;
+  creatorProfile: CreatorProfile | null;
+};
+
+export type CreatorRef = {
+  id: string;
+  handle: string;
+  displayName: string;
+  avatarUrl: string | null;
+};
+export type SubscriptionStatus = 'active' | 'past_due' | 'canceled' | 'expired';
+
+export type MySubscription = {
+  id: string;
+  status: SubscriptionStatus;
+  currentPeriodEnd: string;
+  cancelAtPeriodEnd: boolean;
+  tier: { id: string; title: string; priceMonthlyTiyin: number };
+  creator: CreatorRef;
+};
+
+export type CreatorPage = {
+  id: string;
+  handle: string;
+  displayName: string;
+  bio: string;
+  avatarUrl: string | null;
+  coverUrl: string | null;
+  subscriberCount: number;
+  viewer: {
+    isOwner: boolean;
+    subscription: {
+      id: string;
+      status: SubscriptionStatus;
+      currentPeriodEnd: string;
+      tier: { id: string; title: string; level: number };
+    } | null;
+  } | null;
+};
+
+export type FeedItem = PostView & { creator: CreatorRef };
+export type Page<T> = { items: T[]; nextCursor: string | null };
+export type { MediaView, PostView };
+
+export class ApiRequestError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const errorTexts: Record<string, string> = {
+  email_taken: 'Этот email уже зарегистрирован. Попробуйте войти.',
+  invalid_credentials: 'Неверный email или пароль.',
+  unauthorized: 'Сессия истекла. Войдите снова.',
+  not_found: 'Не найдено.',
+  network: 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.',
+  validation_failed: 'Проверьте введённые данные.',
+};
+
+export function errorText(err: unknown): string {
+  if (err instanceof ApiRequestError) {
+    return (
+      errorTexts[err.code] ??
+      (err.status >= 500 ? 'Ошибка на сервере. Попробуйте позже.' : err.message)
+    );
+  }
+  return 'Что-то пошло не так. Попробуйте ещё раз.';
+}
+
+let token: string | null = null;
+let onUnauthorized: (() => void) | null = null;
+
+/** Токен держит AuthProvider; здесь только его копия для запросов. */
+export function setApiToken(value: string | null) {
+  token = value;
+}
+export function setUnauthorizedHandler(fn: (() => void) | null) {
+  onUnauthorized = fn;
+}
+
+export async function api<T>(
+  path: string,
+  init: { method?: string; body?: unknown } = {},
+): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (init.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method: init.method ?? (init.body !== undefined ? 'POST' : 'GET'),
+      headers,
+      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    });
+  } catch {
+    throw new ApiRequestError(0, 'network', 'network');
+  }
+  const data = (await res.json().catch(() => null)) as {
+    error?: string;
+    message?: string;
+  } | null;
+  if (!res.ok) {
+    const code =
+      res.status === 401 && data?.error !== 'invalid_credentials'
+        ? 'unauthorized'
+        : (data?.error ?? 'http_error');
+    if (code === 'unauthorized' && token) onUnauthorized?.();
+    throw new ApiRequestError(
+      res.status,
+      code,
+      data?.message ?? `HTTP ${res.status}`,
+    );
+  }
+  return data as T;
+}

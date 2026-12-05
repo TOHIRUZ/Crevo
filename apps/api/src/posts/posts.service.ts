@@ -74,6 +74,14 @@ export async function toPostView<P extends PostRow>(
   };
 }
 
+/** Автор в ответе с постом: для ссылки на его страницу. */
+const creatorRefSelect = {
+  id: true,
+  handle: true,
+  displayName: true,
+  avatarUrl: true,
+} as const;
+
 @Injectable()
 export class PostsService {
   constructor(
@@ -150,14 +158,18 @@ export class PostsService {
   async getOne(viewer: Viewer | null, postId: string, now = new Date()) {
     const post = await this.db.post.findUnique({
       where: { id: postId },
-      include: postInclude,
+      include: { ...postInclude, creator: { select: creatorRefSelect } },
     });
     const isOwner = post && viewer?.creatorProfileId === post.creatorId;
     if (!post || ((post.publishedAt > now || post.draft) && !isOwner)) {
       throw notFound('Пост');
     }
     const sub = await this.viewerSubscription(viewer, post.creatorId);
-    return toPostView(post, viewer, sub, now, this.signMedia);
+    // Автор нужен экрану поста в приложении (шапка со ссылкой на страницу автора).
+    return {
+      ...(await toPostView(post, viewer, sub, now, this.signMedia)),
+      creator: post.creator,
+    };
   }
 
   async listByCreator(
@@ -225,14 +237,7 @@ export class PostsService {
       },
       include: {
         ...postInclude,
-        creator: {
-          select: {
-            id: true,
-            handle: true,
-            displayName: true,
-            avatarUrl: true,
-          },
-        },
+        creator: { select: creatorRefSelect },
       },
       orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,

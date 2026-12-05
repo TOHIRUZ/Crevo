@@ -181,7 +181,7 @@ export class PostsService {
     const creator = await this.db.creatorProfile.findUnique({
       where: { handle: handle.toLowerCase() },
     });
-    if (!creator) throw notFound('Автор');
+    if (!creator || creator.deletedAt) throw notFound('Автор');
     const limit = Math.min(Math.max(Number(limitRaw) || 20, 1), 50);
     const now = new Date();
     const isOwner = viewer?.creatorProfileId === creator.id;

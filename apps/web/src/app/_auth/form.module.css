@@ -52,3 +52,7 @@
   .side { display: none; }
   .mobileLogo { display: inline-flex; }
 }
+
+.danger { height: 48px; border: 0; border-radius: 14px; cursor: pointer; font: inherit; font-weight: 700; color: #fff; background: #c2263d; }
+.danger:disabled { opacity: .6; cursor: default; }
+.dangerLink { margin-top: 28px; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; font-size: 14px; color: var(--muted); text-decoration: underline; }

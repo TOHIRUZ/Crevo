@@ -50,10 +50,12 @@ abstract class BaseAuthGuard implements CanActivate {
       select: {
         id: true,
         role: true,
+        deletedAt: true,
         creatorProfile: { select: { id: true } },
       },
     });
-    if (!user) return null;
+    // Удалённый аккаунт: старые токены больше не действуют.
+    if (!user || user.deletedAt) return null;
     return {
       userId: user.id,
       role: user.role,

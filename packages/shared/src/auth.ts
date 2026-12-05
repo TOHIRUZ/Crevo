@@ -18,3 +18,7 @@ export type RegisterInput = z.infer<typeof registerSchema>;
 
 export const loginSchema = z.object({ email, password: z.string().min(1) });
 export type LoginInput = z.infer<typeof loginSchema>;
+
+/** Удаление аккаунта: пароль ещё раз, чтобы чужой телефон в руках не стёр аккаунт. */
+export const deleteAccountSchema = z.object({ password: z.string().min(1) });
+export type DeleteAccountInput = z.infer<typeof deleteAccountSchema>;

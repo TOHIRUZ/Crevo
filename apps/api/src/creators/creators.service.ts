@@ -50,7 +50,7 @@ export class CreatorsService {
         tiers: { where: { isArchived: false }, orderBy: { level: 'asc' } },
       },
     });
-    if (!profile) throw notFound('Автор');
+    if (!profile || profile.deletedAt) throw notFound('Автор');
     const subscriberCount = await this.db.subscription.count({
       where: {
         creatorId: profile.id,

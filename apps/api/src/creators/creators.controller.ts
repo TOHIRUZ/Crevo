@@ -1,0 +1,75 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  type CreateTierInput,
+  type CreatorProfileInput,
+  type UpdateCreatorProfileInput,
+  type UpdateTierInput,
+  createTierSchema,
+  creatorProfileInputSchema,
+  updateCreatorProfileSchema,
+  updateTierSchema,
+} from '@crevo/shared';
+import { AuthGuard } from '../auth/auth.guard.js';
+import { CurrentViewer } from '../auth/viewer.js';
+import { ZodPipe } from '../common/zod.pipe.js';
+import type { Viewer } from '../domain/access.js';
+import { CreatorsService } from './creators.service.js';
+
+@Controller()
+export class CreatorsController {
+  constructor(
+    @Inject(CreatorsService) private readonly creators: CreatorsService,
+  ) {}
+
+  @Post('creators')
+  @UseGuards(AuthGuard)
+  become(
+    @CurrentViewer() viewer: Viewer,
+    @Body(new ZodPipe(creatorProfileInputSchema)) body: CreatorProfileInput,
+  ) {
+    return this.creators.becomeCreator(viewer, body);
+  }
+
+  @Patch('creators/me')
+  @UseGuards(AuthGuard)
+  update(
+    @CurrentViewer() viewer: Viewer,
+    @Body(new ZodPipe(updateCreatorProfileSchema))
+    body: UpdateCreatorProfileInput,
+  ) {
+    return this.creators.updateProfile(viewer, body);
+  }
+
+  @Get('creators/:handle')
+  profile(@Param('handle') handle: string) {
+    return this.creators.publicProfile(handle);
+  }
+
+  @Post('creators/me/tiers')
+  @UseGuards(AuthGuard)
+  createTier(
+    @CurrentViewer() viewer: Viewer,
+    @Body(new ZodPipe(createTierSchema)) body: CreateTierInput,
+  ) {
+    return this.creators.createTier(viewer, body);
+  }
+
+  @Patch('tiers/:id')
+  @UseGuards(AuthGuard)
+  updateTier(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id') id: string,
+    @Body(new ZodPipe(updateTierSchema)) body: UpdateTierInput,
+  ) {
+    return this.creators.updateTier(viewer, id, body);
+  }
+}

@@ -1,0 +1,141 @@
+// Crevo: схема ядра подписок.
+// Деньги храним в тийинах (1 сум = 100 тийинов) как Int, чтобы не было ошибок округления.
+// Значения enum совпадают со схемами в packages/shared.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  // Проект на ESM с nodenext: относительные импорты должны оканчиваться на .js
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// subscriber: зритель. creator: автор (может и сам подписываться на других).
+/// admin: модерация, видит всё.
+enum Role {
+  subscriber
+  creator
+  admin
+}
+
+enum SubscriptionStatus {
+  active // оплачено, период идёт
+  past_due // продление не прошло, действует льготный период
+  canceled // отменено пользователем, доступ до конца оплаченного периода
+  expired // доступа нет
+}
+
+enum PostVisibility {
+  public // видят все, включая гостей
+  subscribers // любая действующая подписка на автора
+  tier // подписка уровня minTier или выше
+}
+
+enum PaymentProvider {
+  app_store
+  google_play
+  payme
+  click
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  displayName  String
+  role         Role     @default(subscriber)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  creatorProfile CreatorProfile?
+  subscriptions  Subscription[]
+}
+
+model CreatorProfile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Публичный адрес страницы: crevo.uz/@handle
+  handle      String   @unique
+  displayName String
+  bio         String   @default("")
+  avatarUrl   String?
+  coverUrl    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tiers         Tier[]
+  posts         Post[]
+  subscriptions Subscription[]
+}
+
+/// Ежемесячный тариф автора. level задаёт иерархию: подписка уровня N открывает посты уровней <= N.
+model Tier {
+  id                String         @id @default(cuid())
+  creatorId         String
+  creator           CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  title             String
+  description       String         @default("")
+  /// Цена за месяц в тийинах.
+  priceMonthlyTiyin Int
+  currency          String         @default("UZS")
+  level             Int
+  /// Тарифы не удаляем (на них ссылаются подписки и посты), а архивируем.
+  isArchived        Boolean        @default(false)
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  subscriptions Subscription[]
+  posts         Post[]
+
+  @@unique([creatorId, level])
+}
+
+/// Одна запись на пару (подписчик, автор): смена тарифа и продление обновляют её.
+model Subscription {
+  id                 String             @id @default(cuid())
+  subscriberId       String
+  subscriber         User               @relation(fields: [subscriberId], references: [id], onDelete: Cascade)
+  creatorId          String
+  creator            CreatorProfile     @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  tierId             String
+  tier               Tier               @relation(fields: [tierId], references: [id])
+  status             SubscriptionStatus @default(active)
+  currentPeriodStart DateTime
+  currentPeriodEnd   DateTime
+  /// Отменено, но доступ сохраняется до currentPeriodEnd.
+  cancelAtPeriodEnd  Boolean            @default(false)
+  /// Через кого оплачена подписка; null для тестового провайдера.
+  provider           PaymentProvider?
+  /// Ссылка на подписку или сохранённую карту во внешней платёжной системе.
+  providerRef        String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@unique([subscriberId, creatorId])
+  @@index([status, currentPeriodEnd])
+}
+
+model Post {
+  id          String         @id @default(cuid())
+  creatorId   String
+  creator     CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  title       String
+  /// Превью видно всем, даже без доступа.
+  teaser      String         @default("")
+  body        String
+  /// Ссылки на медиа (видео/фото). Само хранение и выдача подписанных URL будут отдельно.
+  mediaUrls   String[]       @default([])
+  visibility  PostVisibility @default(subscribers)
+  minTierId   String?
+  minTier     Tier?          @relation(fields: [minTierId], references: [id])
+  publishedAt DateTime       @default(now())
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([creatorId, publishedAt])
+}

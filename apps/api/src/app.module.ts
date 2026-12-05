@@ -1,7 +1,24 @@
 import { Module } from '@nestjs/common';
+import { APP_FILTER } from '@nestjs/core';
+import { AuthModule } from './auth/auth.module.js';
+import { PrismaExceptionFilter } from './common/prisma-exception.filter.js';
+import { CreatorsModule } from './creators/creators.module.js';
 import { HealthModule } from './health/health.module.js';
+import { PaymentsModule } from './payments/payments.module.js';
+import { PostsModule } from './posts/posts.module.js';
+import { PrismaModule } from './prisma/prisma.module.js';
+import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
 
 @Module({
-  imports: [HealthModule],
+  imports: [
+    PrismaModule,
+    PaymentsModule,
+    AuthModule,
+    HealthModule,
+    CreatorsModule,
+    SubscriptionsModule,
+    PostsModule,
+  ],
+  providers: [{ provide: APP_FILTER, useClass: PrismaExceptionFilter }],
 })
 export class AppModule {}

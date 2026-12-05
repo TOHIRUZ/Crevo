@@ -1,0 +1,81 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type {
+  CreateTierInput,
+  CreatorProfileInput,
+  UpdateCreatorProfileInput,
+  UpdateTierInput,
+} from '@crevo/shared';
+import { conflict, forbidden, notFound } from '../common/errors.js';
+import type { Viewer } from '../domain/access.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+
+/** id профиля автора или 403, если зритель не автор. */
+export function requireCreator(viewer: Viewer): string {
+  if (!viewer.creatorProfileId) throw forbidden('creator_required');
+  return viewer.creatorProfileId;
+}
+
+@Injectable()
+export class CreatorsService {
+  constructor(@Inject(PrismaService) private readonly db: PrismaService) {}
+
+  /** Стать автором: создаёт профиль и меняет роль на creator. */
+  async becomeCreator(viewer: Viewer, input: CreatorProfileInput) {
+    if (viewer.creatorProfileId) throw conflict('already_creator');
+    return this.db.$transaction(async (tx) => {
+      const profile = await tx.creatorProfile.create({
+        data: { ...input, userId: viewer.userId },
+      });
+      if (viewer.role !== 'admin') {
+        await tx.user.update({
+          where: { id: viewer.userId },
+          data: { role: 'creator' },
+        });
+      }
+      return profile;
+    });
+  }
+
+  updateProfile(viewer: Viewer, input: UpdateCreatorProfileInput) {
+    return this.db.creatorProfile.update({
+      where: { id: requireCreator(viewer) },
+      data: input,
+    });
+  }
+
+  async publicProfile(handle: string) {
+    const profile = await this.db.creatorProfile.findUnique({
+      where: { handle: handle.toLowerCase() },
+      include: {
+        tiers: { where: { isArchived: false }, orderBy: { level: 'asc' } },
+      },
+    });
+    if (!profile) throw notFound('Автор');
+    const subscriberCount = await this.db.subscription.count({
+      where: {
+        creatorId: profile.id,
+        status: { in: ['active', 'canceled', 'past_due'] },
+        currentPeriodEnd: { gt: new Date() },
+      },
+    });
+    const { userId: _userId, ...rest } = profile;
+    return { ...rest, subscriberCount };
+  }
+
+  createTier(viewer: Viewer, input: CreateTierInput) {
+    return this.db.tier.create({
+      data: { ...input, creatorId: requireCreator(viewer) },
+    });
+  }
+
+  /**
+   * Цену и уровень не меняем: на них завязаны оплаченные подписки и доступ к постам.
+   * ДОГАДКА: для новой цены автор создаёт новый тариф и архивирует старый.
+   */
+  async updateTier(viewer: Viewer, tierId: string, input: UpdateTierInput) {
+    const creatorId = requireCreator(viewer);
+    const tier = await this.db.tier.findUnique({ where: { id: tierId } });
+    if (!tier || tier.creatorId !== creatorId) throw notFound('Тариф');
+    return this.db.tier.update({ where: { id: tier.id }, data: input });
+  }
+}

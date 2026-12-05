@@ -1,0 +1,81 @@
+// Правила доступа к постам. Чистые функции без БД: их легко тестировать и переиспользовать
+// (лента, выдача медиа и лицензий DRM, пуш-уведомления).
+import type {
+  AccessReason,
+  PostVisibility,
+  Role,
+  SubscriptionStatus,
+} from '@crevo/shared';
+
+/** ДОГАДКА: льготный период после неудачного продления, пока доступ сохраняется. */
+export const PAST_DUE_GRACE_DAYS = 3;
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface Viewer {
+  userId: string;
+  role: Role;
+  /** id профиля автора, если зритель сам автор. */
+  creatorProfileId: string | null;
+}
+
+export interface SubscriptionForAccess {
+  status: SubscriptionStatus;
+  currentPeriodEnd: Date;
+  tierLevel: number;
+}
+
+export interface PostForAccess {
+  creatorId: string;
+  visibility: PostVisibility;
+  /** Уровень минимального тарифа, для visibility = tier. */
+  minTierLevel?: number | null;
+}
+
+export interface AccessDecision {
+  allowed: boolean;
+  reason: AccessReason;
+}
+
+/** Даёт ли подписка доступ прямо сейчас, без учёта уровня тарифа. */
+export function isSubscriptionEntitled(
+  sub: SubscriptionForAccess,
+  now: Date = new Date(),
+): boolean {
+  const end = sub.currentPeriodEnd.getTime();
+  switch (sub.status) {
+    case 'active':
+    case 'canceled': // отменена, но оплаченный период ещё идёт
+      return now.getTime() < end;
+    case 'past_due':
+      return now.getTime() < end + PAST_DUE_GRACE_DAYS * DAY_MS;
+    case 'expired':
+      return false;
+  }
+}
+
+export function canViewPost(
+  viewer: Viewer | null,
+  post: PostForAccess,
+  subscription: SubscriptionForAccess | null,
+  now: Date = new Date(),
+): AccessDecision {
+  if (post.visibility === 'public') return { allowed: true, reason: 'public' };
+  if (!viewer) return { allowed: false, reason: 'login_required' };
+  if (viewer.role === 'admin') return { allowed: true, reason: 'admin' };
+  if (viewer.creatorProfileId && viewer.creatorProfileId === post.creatorId) {
+    return { allowed: true, reason: 'owner' };
+  }
+  if (!subscription || !isSubscriptionEntitled(subscription, now)) {
+    return { allowed: false, reason: 'subscription_required' };
+  }
+  if (post.visibility === 'tier') {
+    // Пост уровня tier без тарифа считаем ошибкой данных и не открываем (fail closed).
+    if (
+      post.minTierLevel == null ||
+      subscription.tierLevel < post.minTierLevel
+    ) {
+      return { allowed: false, reason: 'higher_tier_required' };
+    }
+  }
+  return { allowed: true, reason: 'subscribed' };
+}

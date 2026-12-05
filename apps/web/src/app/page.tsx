@@ -36,12 +36,12 @@ export default function Home() {
             ))}
           </nav>
           <div className={s.headerActions}>
-            <a href="#" className={s.linkBtn}>
+            <Link href="/login" className={s.linkBtn}>
               Войти
-            </a>
-            <a href="#creators" className={`${s.btn} ${s.btnSmall}`}>
+            </Link>
+            <Link href="/signup?as=creator" className={`${s.btn} ${s.btnSmall}`}>
               Стать автором
-            </a>
+            </Link>
           </div>
         </div>
       </header>
@@ -62,9 +62,9 @@ export default function Home() {
                 <a href="#featured" className={s.btn}>
                   Найти авторов
                 </a>
-                <a href="#creators" className={`${s.btn} ${s.btnGhost}`}>
+                <Link href="/signup?as=creator" className={`${s.btn} ${s.btnGhost}`}>
                   Начать зарабатывать
-                </a>
+                </Link>
               </div>
               <p className={s.heroNote}>
                 Оплата картой Uzcard и Humo через {webProviders.map((p) => providerLabels[p]).join(' и ')}
@@ -224,9 +224,9 @@ export default function Home() {
           <div className={`${s.container} ${s.ctaInner}`}>
             <h2>Ваш контент стоит того, чтобы за него платили</h2>
             <p>Создайте страницу автора за 5 минут и пригласите первых подписчиков.</p>
-            <a href="#" className={`${s.btn} ${s.btnLight}`}>
+            <Link href="/signup?as=creator" className={`${s.btn} ${s.btnLight}`}>
               Создать страницу автора
-            </a>
+            </Link>
           </div>
         </section>
       </main>

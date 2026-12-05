@@ -1,0 +1,60 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { clearToken, errorText } from '../../lib/api';
+import s from '../_auth/form.module.css';
+import { useMe } from '../_auth/useMe';
+
+const roleLabels = { subscriber: 'Подписчик', creator: 'Автор', admin: 'Администратор' } as const;
+
+export function Account() {
+  const router = useRouter();
+  const { me, error } = useMe('/account');
+
+  function logout() {
+    clearToken();
+    router.push('/');
+  }
+
+  if (error) return <div className={s.error}>{errorText(error)}</div>;
+  if (!me) return <p className={s.muted}>Загрузка…</p>;
+
+  const { user, creatorProfile } = me;
+  return (
+    <>
+      <h1 className={s.title}>Здравствуйте, {user.displayName}!</h1>
+      <p className={s.lead}>
+        {user.email} · {roleLabels[user.role]}
+      </p>
+
+      {creatorProfile ? (
+        <div className={s.box}>
+          <span className={s.muted}>Ваша страница автора</span>
+          <strong>{creatorProfile.displayName}</strong>
+          <span className={s.muted}>crevo.uz/@{creatorProfile.handle}</span>
+          <span className={s.hint}>Тарифы, публикации и статистика появятся здесь в следующих версиях.</span>
+        </div>
+      ) : (
+        <div className={s.box}>
+          <strong>Хотите зарабатывать на своём контенте?</strong>
+          <span className={s.muted}>Создайте страницу автора и назначьте цену подписки.</span>
+        </div>
+      )}
+
+      <div className={s.actions}>
+        {!creatorProfile && (
+          <Link href="/creator/new" className={s.linkBtn}>
+            Создать страницу автора
+          </Link>
+        )}
+        <Link href="/" className={s.secondary}>
+          На главную
+        </Link>
+        <button type="button" className={s.secondary} onClick={logout}>
+          Выйти
+        </button>
+      </div>
+    </>
+  );
+}

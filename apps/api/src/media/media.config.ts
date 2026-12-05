@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import { Logger } from '@nestjs/common';
 import { LocalStorage, type ObjectStorage, S3Storage } from './storage.js';
 import { FileVideoProvider, MuxVideoProvider } from './video.js';
 
@@ -11,18 +12,31 @@ export function publicApiUrl() {
 }
 
 /** S3, если заданы S3_BUCKET и ключи; иначе диск API (разработка, стенд без хранилища). */
-export function createObjectStorage(): ObjectStorage {
+export async function createObjectStorage(): Promise<ObjectStorage> {
   const bucket = env('S3_BUCKET');
   const accessKeyId = env('S3_ACCESS_KEY_ID');
   const secretAccessKey = env('S3_SECRET_ACCESS_KEY');
   if (bucket && accessKeyId && secretAccessKey) {
-    return new S3Storage(bucket, {
+    const storage = new S3Storage(bucket, {
       endpoint: env('S3_ENDPOINT'),
       region: env('S3_REGION') ?? 'auto',
       accessKeyId,
       secretAccessKey,
       forcePathStyle: env('S3_FORCE_PATH_STYLE') === 'true',
     });
+    const origins = env('S3_CORS_ORIGINS')
+      ?.split(',')
+      .map((o) => o.trim())
+      .filter(Boolean);
+    if (origins?.length) {
+      // Без CORS загрузка с сайта не пройдёт, но API пусть работает: только предупреждаем.
+      await storage
+        .ensureCors(origins)
+        .catch((err: unknown) =>
+          new Logger('Media').warn(`CORS бакета не настроен: ${String(err)}`),
+        );
+    }
+    return storage;
   }
   return new LocalStorage(
     resolve(env('MEDIA_LOCAL_DIR') ?? '.media'),

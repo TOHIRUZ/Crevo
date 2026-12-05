@@ -9,6 +9,7 @@ import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import {
   DeleteObjectCommand,
+  PutBucketCorsCommand,
   GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
@@ -56,6 +57,29 @@ export class S3Storage implements ObjectStorage {
         secretAccessKey: opts.secretAccessKey,
       },
     });
+  }
+
+  /**
+   * Браузер загружает файлы прямо в бакет, поэтому бакету нужен CORS для сайта.
+   * Вызывается при старте API, если задан S3_CORS_ORIGINS; повторный вызов ничего не ломает.
+   */
+  async ensureCors(origins: string[]) {
+    await this.s3.send(
+      new PutBucketCorsCommand({
+        Bucket: this.bucket,
+        CORSConfiguration: {
+          CORSRules: [
+            {
+              AllowedOrigins: origins,
+              AllowedMethods: ['PUT', 'GET', 'HEAD'],
+              AllowedHeaders: ['*'],
+              ExposeHeaders: ['ETag'],
+              MaxAgeSeconds: 3600,
+            },
+          ],
+        },
+      }),
+    );
   }
 
   async presignPut(key: string, contentType: string): Promise<PresignedPut> {

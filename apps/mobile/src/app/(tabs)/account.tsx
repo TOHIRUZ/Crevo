@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Avatar } from '../../components/Avatar';
 import { Button } from '../../components/ui';
 import { useAuth } from '../../lib/auth';
@@ -41,6 +42,21 @@ export default function AccountScreen() {
         variant="secondary"
         onPress={() => void signOut()}
       />
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push('/delete-account')}
+        style={{ alignSelf: 'center', padding: 8 }}
+      >
+        <Text
+          style={{
+            color: c.muted,
+            fontSize: 14,
+            textDecorationLine: 'underline',
+          }}
+        >
+          Удалить аккаунт
+        </Text>
+      </Pressable>
       <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>
         Crevo {Constants.expoConfig?.version ?? ''}
       </Text>

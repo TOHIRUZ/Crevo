@@ -6,6 +6,7 @@ import { clearToken, creatorPath, errorText } from '../../lib/api';
 import s from '../_auth/form.module.css';
 import { useMe } from '../_auth/useMe';
 import { Billing } from './Billing';
+import { DeleteAccount } from './DeleteAccount';
 
 const roleLabels = { subscriber: 'Подписчик', creator: 'Автор', admin: 'Администратор' } as const;
 
@@ -68,6 +69,8 @@ export function Account() {
           Выйти
         </button>
       </div>
+
+      <DeleteAccount isCreator={Boolean(creatorProfile)} />
     </>
   );
 }

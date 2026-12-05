@@ -48,6 +48,10 @@ function Routes() {
         <Stack.Screen name="c/[handle]" options={{ title: '' }} />
         <Stack.Screen name="post/[id]" options={{ title: '' }} />
         <Stack.Screen
+          name="delete-account"
+          options={{ title: 'Удаление аккаунта' }}
+        />
+        <Stack.Screen
           name="photo"
           options={{
             presentation: 'fullScreenModal',

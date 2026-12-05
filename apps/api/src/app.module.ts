@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
+import { AccountModule } from './account/account.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { PrismaExceptionFilter } from './common/prisma-exception.filter.js';
 import { CreatorsModule } from './creators/creators.module.js';
@@ -17,6 +18,7 @@ import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
     PaymentsModule,
     PayoutsModule,
     AuthModule,
+    AccountModule,
     HealthModule,
     CreatorsModule,
     SubscriptionsModule,

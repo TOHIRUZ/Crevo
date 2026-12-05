@@ -18,10 +18,10 @@ export function Button({
   title: string;
   onPress: () => void;
   loading?: boolean;
-  variant?: 'primary' | 'secondary';
+  variant?: 'primary' | 'secondary' | 'danger';
 }) {
   const c = useColors();
-  const primary = variant === 'primary';
+  const primary = variant !== 'secondary';
   return (
     <Pressable
       accessibilityRole="button"
@@ -30,7 +30,7 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         primary
-          ? { backgroundColor: c.brand }
+          ? { backgroundColor: variant === 'danger' ? c.danger : c.brand }
           : { borderWidth: 1, borderColor: c.lineStrong },
         { opacity: pressed || loading ? 0.7 : 1 },
       ]}

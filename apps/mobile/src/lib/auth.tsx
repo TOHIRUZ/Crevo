@@ -27,6 +27,8 @@ type AuthState = {
     displayName: string,
   ) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Удалить аккаунт на сервере и выйти. */
+  deleteAccount: (password: string) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -82,9 +84,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [finish],
   );
 
+  const deleteAccount = useCallback(
+    async (password: string) => {
+      await api('/me', { method: 'DELETE', body: { password } });
+      await signOut();
+    },
+    [signOut],
+  );
+
   const value = useMemo(
-    () => ({ ready, me, signIn, signUp, signOut }),
-    [ready, me, signIn, signUp, signOut],
+    () => ({ ready, me, signIn, signUp, signOut, deleteAccount }),
+    [ready, me, signIn, signUp, signOut, deleteAccount],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

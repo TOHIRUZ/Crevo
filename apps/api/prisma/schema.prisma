@@ -73,6 +73,7 @@ model CreatorProfile {
   tiers         Tier[]
   posts         Post[]
   subscriptions Subscription[]
+  media         Media[]
   payments      Payment[]
 }
 
@@ -137,8 +138,8 @@ model Post {
   /// Превью видно всем, даже без доступа.
   teaser      String         @default("")
   body        String
-  /// Ссылки на медиа (видео/фото). Само хранение и выдача подписанных URL будут отдельно.
-  mediaUrls   String[]       @default([])
+  /// Черновик видит только автор.
+  draft       Boolean        @default(false)
   visibility  PostVisibility @default(subscribers)
   minTierId   String?
   minTier     Tier?          @relation(fields: [minTierId], references: [id])
@@ -146,7 +147,52 @@ model Post {
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
+  media Media[]
+
   @@index([creatorId, publishedAt])
+}
+
+enum MediaKind {
+  image
+  video
+}
+
+enum MediaStatus {
+  uploading // ждём файл от клиента
+  processing // видео в Mux перекодируется
+  ready
+  errored
+}
+
+/// Фото или видео автора. Сначала загружается, потом прикрепляется к посту (postId).
+/// Фото (и видео в тестовом режиме без Mux) лежат в объектном хранилище по storageKey,
+/// видео в Mux: muxUploadId -> muxAssetId -> muxPlaybackId (подписанное воспроизведение).
+model Media {
+  id            String         @id @default(cuid())
+  creatorId     String
+  creator       CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  postId        String?
+  post          Post?          @relation(fields: [postId], references: [id], onDelete: SetNull)
+  /// Порядок в посте.
+  position      Int            @default(0)
+  kind          MediaKind
+  status        MediaStatus    @default(uploading)
+  contentType   String
+  sizeBytes     BigInt
+  fileName      String         @default("")
+  storageKey    String?
+  muxUploadId   String?        @unique
+  muxAssetId    String?        @unique
+  muxPlaybackId String?
+  width         Int?
+  height        Int?
+  durationSec   Float?
+  errorMessage  String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([postId, position])
+  @@index([creatorId, createdAt])
 }
 
 enum PaymentStatus {
@@ -162,21 +208,21 @@ enum PaymentKind {
 
 /// Привязанная карта. Номер карты не храним: только токен провайдера и маску.
 model PaymentMethod {
-  id         String          @id @default(cuid())
-  userId     String
-  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
-  provider   PaymentProvider
+  id        String          @id @default(cuid())
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider  PaymentProvider
   /// Токен карты у Payme или Click. Наружу не отдаём.
-  token      String
+  token     String
   /// Маска номера, например 8600 **** **** 6311. Появляется после подтверждения.
-  cardMask   String?
+  cardMask  String?
   /// Куда провайдер отправил SMS с кодом (маска телефона).
-  phoneMask  String?
+  phoneMask String?
   /// Подтверждена кодом из SMS: только такой картой можно платить.
-  verified   Boolean         @default(false)
-  removedAt  DateTime?
-  createdAt  DateTime        @default(now())
-  updatedAt  DateTime        @updatedAt
+  verified  Boolean         @default(false)
+  removedAt DateTime?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
 
   subscriptions Subscription[]
   payments      Payment[]
@@ -187,30 +233,30 @@ model PaymentMethod {
 
 /// Каждое списание: история платежей подписчика и основа для выплат авторам.
 model Payment {
-  id                String          @id @default(cuid())
+  id                String           @id @default(cuid())
   subscriberId      String
-  subscriber        User            @relation(fields: [subscriberId], references: [id], onDelete: Cascade)
+  subscriber        User             @relation(fields: [subscriberId], references: [id], onDelete: Cascade)
   creatorId         String
-  creator           CreatorProfile  @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  creator           CreatorProfile   @relation(fields: [creatorId], references: [id], onDelete: Cascade)
   tierId            String
-  tier              Tier            @relation(fields: [tierId], references: [id])
+  tier              Tier             @relation(fields: [tierId], references: [id])
   /// Для первого платежа заполняется после успешной оплаты.
   subscriptionId    String?
-  subscription      Subscription?   @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  subscription      Subscription?    @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
   paymentMethodId   String?
-  paymentMethod     PaymentMethod?  @relation(fields: [paymentMethodId], references: [id])
+  paymentMethod     PaymentMethod?   @relation(fields: [paymentMethodId], references: [id])
   provider          PaymentProvider?
   kind              PaymentKind
-  status            PaymentStatus   @default(pending)
+  status            PaymentStatus    @default(pending)
   amountTiyin       Int
   /// Номер чека Payme (receipt _id) или payment_id в Click.
   providerPaymentId String?
   /// Код ошибки провайдера или наш (card_declined, no_payment_method...).
   error             String?
   /// Защита от двойного списания при продлении: одна попытка на подписку, период и день.
-  idempotencyKey    String?         @unique
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
+  idempotencyKey    String?          @unique
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
 
   @@index([status, createdAt])
   @@index([subscriberId, createdAt])

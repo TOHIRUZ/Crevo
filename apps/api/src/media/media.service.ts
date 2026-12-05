@@ -1,0 +1,318 @@
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  type CreateUploadInput,
+  MEDIA_LIMITS,
+  type MediaView,
+  type UploadTicket,
+} from '@crevo/shared';
+import { ApiError, badRequest, notFound } from '../common/errors.js';
+import type { Viewer } from '../domain/access.js';
+import { requireCreator } from '../creators/creators.service.js';
+import type { Media, Prisma } from '../generated/prisma/client.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { OBJECT_STORAGE, type ObjectStorage } from './storage.js';
+import {
+  type FileVideoProvider,
+  type MuxVideoProvider,
+  VIDEO_PROVIDER,
+} from './video.js';
+
+/** ДОГАДКА: сколько живут подписанные ссылки на фото и видео (как токены Mux, 6 часов). */
+export const MEDIA_URL_TTL_SEC = 6 * 60 * 60;
+
+const EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'video/mp4': 'mp4',
+  'video/quicktime': 'mov',
+  'video/webm': 'webm',
+  'video/x-matroska': 'mkv',
+};
+
+type Db = PrismaService | Prisma.TransactionClient;
+
+/** Событие вебхука Mux (нужные нам поля). */
+export interface MuxEvent {
+  type: string;
+  data: {
+    id: string;
+    passthrough?: string;
+    upload_id?: string;
+    asset_id?: string;
+    duration?: number;
+    playback_ids?: { id: string; policy: string }[];
+    tracks?: { type: string; max_width?: number; max_height?: number }[];
+    errors?: { type?: string; messages?: string[] };
+  };
+}
+
+@Injectable()
+export class MediaService {
+  private readonly log = new Logger(MediaService.name);
+
+  constructor(
+    @Inject(PrismaService) private readonly db: PrismaService,
+    @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
+    @Inject(VIDEO_PROVIDER)
+    private readonly video: MuxVideoProvider | FileVideoProvider,
+  ) {}
+
+  private get mux(): MuxVideoProvider | null {
+    return this.video.kind === 'mux' ? this.video : null;
+  }
+
+  /** Шаг 1: автор просит место для файла и получает ссылку для PUT. */
+  async createUpload(
+    viewer: Viewer,
+    input: CreateUploadInput,
+  ): Promise<UploadTicket> {
+    const creatorId = requireCreator(viewer);
+    const media = await this.db.media.create({
+      data: {
+        creatorId,
+        kind: input.kind,
+        contentType: input.contentType,
+        sizeBytes: BigInt(input.sizeBytes),
+        fileName: input.fileName,
+      },
+    });
+    const mux = input.kind === 'video' ? this.mux : null;
+    if (mux) {
+      const up = await mux.createUpload(media.id);
+      const saved = await this.db.media.update({
+        where: { id: media.id },
+        data: { muxUploadId: up.uploadId },
+      });
+      // Mux принимает файл без заголовков; Content-Type не нужен.
+      return {
+        media: await this.view(saved),
+        upload: { url: up.url, method: 'PUT', headers: {} },
+      };
+    }
+    const storageKey = `creators/${creatorId}/${media.id}.${EXT[input.contentType] ?? 'bin'}`;
+    const saved = await this.db.media.update({
+      where: { id: media.id },
+      data: { storageKey },
+    });
+    const put = await this.storage.presignPut(storageKey, input.contentType);
+    return {
+      media: await this.view(saved),
+      upload: { url: put.url, method: 'PUT', headers: put.headers },
+    };
+  }
+
+  /** Шаг 2: клиент загрузил файл. Фото готово сразу, видео в Mux ждёт вебхука. */
+  async complete(viewer: Viewer, mediaId: string) {
+    const media = await this.own(viewer, mediaId);
+    if (media.status !== 'uploading') return this.view(media);
+    if (media.muxUploadId) {
+      const saved = await this.db.media.updateMany({
+        where: { id: media.id, status: 'uploading' },
+        data: { status: 'processing' },
+      });
+      return this.view(
+        saved.count
+          ? { ...media, status: 'processing' }
+          : await this.own(viewer, mediaId),
+      );
+    }
+    const size = media.storageKey
+      ? await this.storage.size(media.storageKey)
+      : null;
+    if (size === null) {
+      throw new ApiError(
+        HttpStatus.CONFLICT,
+        'upload_missing',
+        'Файл ещё не загружен',
+      );
+    }
+    if (size > MEDIA_LIMITS[media.kind].maxBytes) {
+      await this.storage.delete(media.storageKey!);
+      await this.db.media.update({
+        where: { id: media.id },
+        data: { status: 'errored', errorMessage: 'too_large' },
+      });
+      throw badRequest('too_large', 'Файл больше допустимого размера');
+    }
+    return this.view(
+      await this.db.media.update({
+        where: { id: media.id },
+        data: { status: 'ready', sizeBytes: BigInt(size) },
+      }),
+    );
+  }
+
+  async get(viewer: Viewer, mediaId: string) {
+    return this.view(await this.own(viewer, mediaId));
+  }
+
+  async remove(viewer: Viewer, mediaId: string) {
+    const media = await this.own(viewer, mediaId);
+    await this.db.media.delete({ where: { id: media.id } });
+    await this.purge([media]);
+  }
+
+  /**
+   * Прикрепляет файлы к посту в заданном порядке. Файлы, которые были в посте
+   * и больше не нужны, удаляются вместе с объектами в хранилище и в Mux.
+   * Возвращает удалённые записи: внешнюю очистку делаем после коммита транзакции.
+   */
+  async attach(
+    tx: Db,
+    creatorId: string,
+    postId: string,
+    mediaIds: string[],
+  ): Promise<Media[]> {
+    if (new Set(mediaIds).size !== mediaIds.length) {
+      throw badRequest('validation_error', 'mediaIds: повторяются');
+    }
+    const found = await tx.media.findMany({ where: { id: { in: mediaIds } } });
+    const byId = new Map(found.map((m) => [m.id, m]));
+    for (const id of mediaIds) {
+      const m = byId.get(id);
+      if (
+        !m ||
+        m.creatorId !== creatorId ||
+        (m.postId && m.postId !== postId)
+      ) {
+        throw badRequest('invalid_media', `Файл ${id} недоступен`);
+      }
+      if (m.status === 'errored') {
+        throw badRequest('invalid_media', `Файл ${id} не загрузился`);
+      }
+    }
+    const dropped = await tx.media.findMany({
+      where: { postId, id: { notIn: mediaIds } },
+    });
+    if (dropped.length) {
+      await tx.media.deleteMany({
+        where: { id: { in: dropped.map((m) => m.id) } },
+      });
+    }
+    await Promise.all(
+      mediaIds.map((id, position) =>
+        tx.media.update({ where: { id }, data: { postId, position } }),
+      ),
+    );
+    return dropped;
+  }
+
+  /** Удаляет файлы во внешних сервисах. Ошибки только логируем: запись в БД уже удалена. */
+  async purge(items: Media[]) {
+    await Promise.all(
+      items.map(async (m) => {
+        try {
+          if (m.storageKey) await this.storage.delete(m.storageKey);
+          if (this.mux && m.muxAssetId)
+            await this.mux.deleteAsset(m.muxAssetId);
+          else if (this.mux && m.muxUploadId)
+            await this.mux.cancelUpload(m.muxUploadId);
+        } catch (err) {
+          this.log.warn(`Не удалось удалить файл ${m.id}: ${String(err)}`);
+        }
+      }),
+    );
+  }
+
+  /** Медиа в ответе API с подписанными ссылками. Только для тех, у кого есть доступ. */
+  async view(m: Media, now = new Date()): Promise<MediaView> {
+    const expiresAt = new Date(now.getTime() + MEDIA_URL_TTL_SEC * 1000);
+    const base: MediaView = {
+      id: m.id,
+      kind: m.kind,
+      status: m.status,
+      contentType: m.contentType,
+      fileName: m.fileName,
+      width: m.width,
+      height: m.height,
+      durationSec: m.durationSec,
+      url: null,
+      streamUrl: null,
+      posterUrl: null,
+      expiresAt: null,
+    };
+    if (m.status !== 'ready') return base;
+    if (m.muxPlaybackId && this.mux) {
+      return {
+        ...base,
+        ...this.mux.playback(m.muxPlaybackId, expiresAt),
+        expiresAt: expiresAt.toISOString(),
+      };
+    }
+    if (m.storageKey) {
+      return {
+        ...base,
+        url: await this.storage.presignGet(m.storageKey, MEDIA_URL_TTL_SEC),
+        expiresAt: expiresAt.toISOString(),
+      };
+    }
+    return base;
+  }
+
+  async handleMuxEvent(event: MuxEvent) {
+    const d = event.data;
+    switch (event.type) {
+      case 'video.upload.asset_created':
+        await this.db.media.updateMany({
+          where: { muxUploadId: d.id },
+          data: { muxAssetId: d.asset_id },
+        });
+        return;
+      case 'video.upload.errored':
+      case 'video.upload.cancelled':
+        await this.db.media.updateMany({
+          where: { muxUploadId: d.id, status: { not: 'ready' } },
+          data: { status: 'errored', errorMessage: event.type },
+        });
+        return;
+      case 'video.asset.ready': {
+        const playback = d.playback_ids?.find((p) => p.policy === 'signed');
+        const track = d.tracks?.find((t) => t.type === 'video');
+        const res = await this.db.media.updateMany({
+          where: this.assetWhere(d),
+          data: {
+            status: playback ? 'ready' : 'errored',
+            errorMessage: playback ? null : 'no_signed_playback_id',
+            muxAssetId: d.id,
+            muxPlaybackId: playback?.id ?? null,
+            durationSec: d.duration ?? null,
+            width: track?.max_width ?? null,
+            height: track?.max_height ?? null,
+          },
+        });
+        // Файл удалили, пока Mux его обрабатывал: удаляем и сам ассет.
+        if (!res.count && this.mux) await this.mux.deleteAsset(d.id);
+        return;
+      }
+      case 'video.asset.errored':
+        await this.db.media.updateMany({
+          where: this.assetWhere(d),
+          data: {
+            status: 'errored',
+            muxAssetId: d.id,
+            errorMessage: d.errors?.messages?.join('; ') ?? 'mux_error',
+          },
+        });
+        return;
+      default:
+        return; // остальные события нам не нужны
+    }
+  }
+
+  private assetWhere(d: MuxEvent['data']): Prisma.MediaWhereInput {
+    return d.passthrough
+      ? { id: d.passthrough }
+      : d.upload_id
+        ? { muxUploadId: d.upload_id }
+        : { muxAssetId: d.id };
+  }
+
+  private async own(viewer: Viewer, mediaId: string) {
+    const creatorId = requireCreator(viewer);
+    const media = await this.db.media.findUnique({ where: { id: mediaId } });
+    if (!media || media.creatorId !== creatorId) throw notFound('Файл');
+    return media;
+  }
+}

@@ -40,6 +40,11 @@ const errorTexts: Record<string, string> = {
   already_creator: 'У вас уже есть страница автора.',
   already_exists: 'Такой адрес страницы уже занят. Выберите другой.',
   unauthorized: 'Сессия истекла. Войдите снова.',
+  invalid_media: 'Один из файлов недоступен или не загрузился. Уберите его из поста.',
+  invalid_tier: 'Выбранный тариф не найден.',
+  too_large: 'Файл слишком большой.',
+  upload_failed: 'Не удалось загрузить файл. Попробуйте ещё раз.',
+  creator_required: 'Сначала создайте страницу автора.',
   network: 'Не удалось связаться с сервером. Проверьте интернет и попробуйте ещё раз.',
   payment_failed: 'Оплата не прошла: банк отклонил списание. Проверьте баланс карты или выберите другую.',
   payment_in_progress: 'Предыдущая оплата ещё обрабатывается. Подождите минуту и обновите страницу.',
@@ -87,6 +92,27 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     throw new ApiRequestError(res.status, code, data?.message ?? res.statusText);
   }
   return data as T;
+}
+
+/** Загрузка файла на подписанную ссылку с прогрессом (fetch не умеет прогресс отправки). */
+export function putFile(
+  url: string,
+  file: Blob,
+  headers: Record<string, string>,
+  onProgress: (fraction: number) => void,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+    for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.onload = () =>
+      xhr.status >= 200 && xhr.status < 300
+        ? resolve()
+        : reject(new ApiRequestError(xhr.status, 'upload_failed', 'Не удалось загрузить файл'));
+    xhr.onerror = () => reject(new ApiRequestError(0, 'network', 'network'));
+    xhr.send(file);
+  });
 }
 
 // Оплата и подписки

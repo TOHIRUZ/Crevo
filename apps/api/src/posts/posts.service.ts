@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
   type CreatePostInput,
+  type MediaView,
   type PostView,
   type UpdatePostInput,
   validatePostTierRule,
@@ -12,10 +13,13 @@ import {
   canViewPost,
 } from '../domain/access.js';
 import { requireCreator } from '../creators/creators.service.js';
+import type { Media } from '../generated/prisma/client.js';
+import { MediaService } from '../media/media.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 const postInclude = {
   minTier: { select: { id: true, title: true, level: true } },
+  media: { orderBy: { position: 'asc' } },
 } as const;
 
 type PostRow = {
@@ -24,22 +28,25 @@ type PostRow = {
   title: string;
   teaser: string;
   body: string;
-  mediaUrls: string[];
+  draft: boolean;
+  media: Pick<Media, 'kind'>[];
   visibility: 'public' | 'subscribers' | 'tier';
   minTier: { id: string; title: string; level: number } | null;
   publishedAt: Date;
 };
 
 /**
- * Закрытый пост отдаём без body и mediaUrls, но с заголовком, превью и требуемым тарифом,
- * чтобы клиент показал экран «Оформите подписку».
+ * Закрытый пост отдаём без body и media, но с заголовком, превью, счётчиком вложений
+ * и требуемым тарифом, чтобы клиент показал экран «Оформите подписку».
+ * signMedia вызывается только при открытом доступе: подписанные ссылки получают лишь те, кому можно.
  */
-export function toPostView(
-  post: PostRow,
+export async function toPostView<P extends PostRow>(
+  post: P,
   viewer: Viewer | null,
   sub: SubscriptionForAccess | null,
   now: Date,
-): PostView {
+  signMedia: (media: P['media']) => Promise<MediaView[]>,
+): Promise<PostView> {
   const access = canViewPost(
     viewer,
     { ...post, minTierLevel: post.minTier?.level },
@@ -56,22 +63,47 @@ export function toPostView(
     publishedAt: post.publishedAt.toISOString(),
     locked: !access.allowed,
     accessReason: access.reason,
+    draft: post.draft,
     body: access.allowed ? post.body : null,
-    mediaUrls: access.allowed ? post.mediaUrls : [],
+    media: access.allowed ? await signMedia(post.media) : [],
+    mediaCount: {
+      image: post.media.filter((m) => m.kind === 'image').length,
+      video: post.media.filter((m) => m.kind === 'video').length,
+    },
   };
 }
 
 @Injectable()
 export class PostsService {
-  constructor(@Inject(PrismaService) private readonly db: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly db: PrismaService,
+    @Inject(MediaService) private readonly media: MediaService,
+  ) {}
+
+  private signMedia = (items: Media[]) =>
+    Promise.all(items.map((m) => this.media.view(m)));
+
+  /** Пост для автора: всё открыто, ссылки на файлы подписаны. */
+  private async ownerView(postId: string, viewer: Viewer) {
+    const post = await this.db.post.findUniqueOrThrow({
+      where: { id: postId },
+      include: postInclude,
+    });
+    return toPostView(post, viewer, null, new Date(), this.signMedia);
+  }
 
   async create(viewer: Viewer, input: CreatePostInput) {
     const creatorId = requireCreator(viewer);
     await this.assertOwnTier(creatorId, input.minTierId);
-    return this.db.post.create({
-      data: { ...input, minTierId: input.minTierId ?? null, creatorId },
-      include: postInclude,
+    const { mediaIds, ...data } = input;
+    const post = await this.db.$transaction(async (tx) => {
+      const created = await tx.post.create({
+        data: { ...data, minTierId: data.minTierId ?? null, creatorId },
+      });
+      await this.media.attach(tx, creatorId, created.id, mediaIds);
+      return created;
     });
+    return this.ownerView(post.id, viewer);
   }
 
   async update(viewer: Viewer, postId: string, input: UpdatePostInput) {
@@ -89,16 +121,29 @@ export class PostsService {
       );
     }
     await this.assertOwnTier(post.creatorId, merged.minTierId);
-    return this.db.post.update({
-      where: { id: post.id },
-      data: { ...input, minTierId: merged.minTierId ?? null },
-      include: postInclude,
+    const { mediaIds, ...data } = input;
+    const dropped = await this.db.$transaction(async (tx) => {
+      await tx.post.update({
+        where: { id: post.id },
+        data: { ...data, minTierId: merged.minTierId ?? null },
+      });
+      return mediaIds
+        ? this.media.attach(tx, post.creatorId, post.id, mediaIds)
+        : [];
     });
+    await this.media.purge(dropped);
+    return this.ownerView(post.id, viewer);
   }
 
   async remove(viewer: Viewer, postId: string) {
     const post = await this.ownPost(viewer, postId);
-    await this.db.post.delete({ where: { id: post.id } });
+    const media = await this.db.$transaction(async (tx) => {
+      const items = await tx.media.findMany({ where: { postId: post.id } });
+      await tx.media.deleteMany({ where: { postId: post.id } });
+      await tx.post.delete({ where: { id: post.id } });
+      return items;
+    });
+    await this.media.purge(media);
   }
 
   async getOne(viewer: Viewer | null, postId: string, now = new Date()) {
@@ -107,9 +152,11 @@ export class PostsService {
       include: postInclude,
     });
     const isOwner = post && viewer?.creatorProfileId === post.creatorId;
-    if (!post || (post.publishedAt > now && !isOwner)) throw notFound('Пост');
+    if (!post || ((post.publishedAt > now || post.draft) && !isOwner)) {
+      throw notFound('Пост');
+    }
     const sub = await this.viewerSubscription(viewer, post.creatorId);
-    return toPostView(post, viewer, sub, now);
+    return toPostView(post, viewer, sub, now, this.signMedia);
   }
 
   async listByCreator(
@@ -126,10 +173,10 @@ export class PostsService {
     const now = new Date();
     const isOwner = viewer?.creatorProfileId === creator.id;
     const posts = await this.db.post.findMany({
-      // Автор видит и отложенные посты, остальные только опубликованные.
+      // Автор видит черновики и отложенные посты, остальные только опубликованные.
       where: {
         creatorId: creator.id,
-        ...(isOwner ? {} : { publishedAt: { lte: now } }),
+        ...(isOwner ? {} : { publishedAt: { lte: now }, draft: false }),
       },
       include: postInclude,
       orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
@@ -139,7 +186,9 @@ export class PostsService {
     const sub = await this.viewerSubscription(viewer, creator.id);
     const page = posts.slice(0, limit);
     return {
-      items: page.map((p) => toPostView(p, viewer, sub, now)),
+      items: await Promise.all(
+        page.map((p) => toPostView(p, viewer, sub, now, this.signMedia)),
+      ),
       nextCursor: posts.length > limit ? page[page.length - 1].id : null,
     };
   }

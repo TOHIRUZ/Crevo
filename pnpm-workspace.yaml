@@ -4,7 +4,9 @@ packages:
 
 onlyBuiltDependencies:
   - "@nestjs/core"
+  - "@prisma/engines"
   - esbuild
+  - prisma
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver

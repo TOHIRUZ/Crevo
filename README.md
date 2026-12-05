@@ -6,7 +6,7 @@
 
 ```
 apps/
-  api/      NestJS: REST API для всех клиентов
+  api/      NestJS: REST API для всех клиентов (подписки и доступ, см. apps/api/README.md)
   web/      Next.js: сайт для зрителей и кабинет автора
   mobile/   Expo (React Native): iOS и Android, позже Apple TV и Android TV
 packages/

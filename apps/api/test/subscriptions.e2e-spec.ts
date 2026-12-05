@@ -4,22 +4,25 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { postViewSchema } from '@crevo/shared';
 import { AppModule } from '../src/app.module.js';
-import {
-  FakePaymentGateway,
-  PAYMENT_GATEWAY,
-} from '../src/payments/payment-gateway.js';
+import { FakeCardGateway } from '../src/payments/fake.gateway.js';
+import { PAYMENT_GATEWAYS, type GatewayMap } from '../src/payments/gateway.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import { SubscriptionsService } from '../src/subscriptions/subscriptions.service.js';
 
 const DAY = 24 * 60 * 60 * 1000;
-const payments = new FakePaymentGateway();
+const payments = new FakeCardGateway('payme');
+const clickFake = new FakeCardGateway('click');
+const gateways: GatewayMap = new Map([
+  ['payme', payments],
+  ['click', clickFake],
+]);
 let app: INestApplication<App>;
 let db: PrismaService;
 
 beforeAll(async () => {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
-    .overrideProvider(PAYMENT_GATEWAY)
-    .useValue(payments)
+    .overrideProvider(PAYMENT_GATEWAYS)
+    .useValue(gateways)
     .compile();
   app = moduleRef.createNestApplication();
   await app.init();
@@ -32,10 +35,13 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.$executeRawUnsafe(
-    'TRUNCATE "Post", "Subscription", "Tier", "CreatorProfile", "User" RESTART IDENTITY CASCADE',
+    'TRUNCATE "Payment", "PaymentMethod", "Post", "Subscription", "Tier", "CreatorProfile", "User" RESTART IDENTITY CASCADE',
   );
   payments.charges.length = 0;
   payments.failNext = false;
+  payments.pendingNext = false;
+  payments.checkResults.clear();
+  cards.clear();
 });
 
 type Method = 'get' | 'post' | 'patch' | 'delete';
@@ -59,6 +65,43 @@ async function register(email: string): Promise<string> {
   });
   expect(res.status).toBe(201);
   return res.body.token;
+}
+
+/** Привязать и подтвердить карту через тестовый шлюз, вернуть её id. */
+async function addCard(
+  token: string,
+  number = '8600 1234 5678 0001',
+  provider: 'payme' | 'click' = 'payme',
+): Promise<string> {
+  const added = await call('post', '/me/payment-methods', token, {
+    provider,
+    number,
+    expire: '03/29',
+  });
+  expect(added.status).toBe(201);
+  const verified = await call(
+    'post',
+    `/me/payment-methods/${added.body.id}/verify`,
+    token,
+    { code: '666666' },
+  );
+  expect(verified.body.verified).toBe(true);
+  return added.body.id;
+}
+
+const cards = new Map<string, string>();
+
+/** Оформить подписку картой пользователя (карта привязывается при первом вызове). */
+async function subscribe(token: string, tierId: string) {
+  let card = cards.get(token);
+  if (!card) {
+    card = await addCard(token);
+    cards.set(token, card);
+  }
+  const res = await call('post', `/tiers/${tierId}/subscribe`, token, {
+    paymentMethodId: card,
+  });
+  return { ...res, sub: res.body.subscription };
 }
 
 /** Автор с двумя тарифами и тремя постами: публичный, для подписчиков, для тарифа VIP. */
@@ -266,9 +309,7 @@ describe('доступ к постам', () => {
       (await call('get', `/posts/${subs.id}`, fan)).body.accessReason,
     ).toBe('subscription_required');
 
-    expect(
-      (await call('post', `/tiers/${basic.id}/subscribe`, fan)).status,
-    ).toBe(201);
+    expect((await subscribe(fan, basic.id)).status).toBe(201);
     expect((await call('get', `/posts/${subs.id}`, fan)).body).toMatchObject({
       locked: false,
       body: 'fans body',
@@ -277,8 +318,8 @@ describe('доступ к постам', () => {
       { locked: true, accessReason: 'higher_tier_required' },
     );
 
-    const upgraded = await call('post', `/tiers/${vip.id}/subscribe`, fan);
-    expect(upgraded.body.tier.title).toBe('VIP');
+    const upgraded = await subscribe(fan, vip.id);
+    expect(upgraded.sub.tier.title).toBe('VIP');
     expect((await call('get', `/posts/${vipPost.id}`, fan)).body.locked).toBe(
       false,
     );
@@ -336,21 +377,17 @@ describe('доступ к постам', () => {
 describe('подписки', () => {
   it('нельзя подписаться на себя и дважды на тот же тариф', async () => {
     const { token, basic } = await setupCreator();
-    expect(
-      (await call('post', `/tiers/${basic.id}/subscribe`, token)).status,
-    ).toBe(400);
+    expect((await subscribe(token, basic.id)).status).toBe(400);
     const fan = await register('fan@example.com');
-    await call('post', `/tiers/${basic.id}/subscribe`, fan);
-    expect(
-      (await call('post', `/tiers/${basic.id}/subscribe`, fan)).status,
-    ).toBe(409);
+    await subscribe(fan, basic.id);
+    expect((await subscribe(fan, basic.id)).status).toBe(409);
   });
 
   it('неудачная оплата не создаёт подписку', async () => {
     const { basic } = await setupCreator();
     const fan = await register('fan@example.com');
     payments.failNext = true;
-    const res = await call('post', `/tiers/${basic.id}/subscribe`, fan);
+    const res = await subscribe(fan, basic.id);
     expect(res.status).toBe(402);
     expect(res.body.error).toBe('payment_failed');
     expect(await db.subscription.count()).toBe(0);
@@ -359,7 +396,7 @@ describe('подписки', () => {
   it('отмена сохраняет доступ до конца периода, возобновление работает, чужую подписку не тронуть', async () => {
     const { basic, subs } = await setupCreator();
     const fan = await register('fan@example.com');
-    const sub = (await call('post', `/tiers/${basic.id}/subscribe`, fan)).body;
+    const sub = (await subscribe(fan, basic.id)).sub;
 
     const stranger = await register('stranger@example.com');
     expect(
@@ -385,11 +422,13 @@ describe('подписки', () => {
   it('renewDue: продление, неуплата с льготным периодом, истечение', async () => {
     const { basic } = await setupCreator();
     const fan = await register('fan@example.com');
-    const sub = (await call('post', `/tiers/${basic.id}/subscribe`, fan)).body;
+    const sub = (await subscribe(fan, basic.id)).sub;
     const service = app.get(SubscriptionsService);
     const end = new Date(sub.currentPeriodEnd);
 
-    expect(await service.renewDue(new Date(end.getTime() + 1000))).toEqual({
+    expect(
+      await service.renewDue(new Date(end.getTime() + 1000)),
+    ).toMatchObject({
       renewed: 1,
       pastDue: 0,
       expired: 0,
@@ -419,21 +458,233 @@ describe('подписки', () => {
         .status,
     ).toBe('expired');
 
-    expect(
-      (await call('post', `/tiers/${basic.id}/subscribe`, fan)).body.status,
-    ).toBe('active');
+    expect((await subscribe(fan, basic.id)).sub.status).toBe('active');
   });
 
   it('renewDue: отменённая подписка истекает без списания', async () => {
     const { basic } = await setupCreator();
     const fan = await register('fan@example.com');
-    const sub = (await call('post', `/tiers/${basic.id}/subscribe`, fan)).body;
+    const sub = (await subscribe(fan, basic.id)).sub;
     await call('post', `/subscriptions/${sub.id}/cancel`, fan);
     const before = payments.charges.length;
     const res = await app
       .get(SubscriptionsService)
       .renewDue(new Date(new Date(sub.currentPeriodEnd).getTime() + 1));
-    expect(res).toEqual({ renewed: 0, pastDue: 0, expired: 1 });
+    expect(res).toMatchObject({ renewed: 0, pastDue: 0, expired: 1 });
     expect(payments.charges.length).toBe(before);
+  });
+});
+
+describe('оплата картой (Payme, Click)', () => {
+  it('доступные провайдеры: без ключей работают тестовые шлюзы', async () => {
+    const res = await call('get', '/payments/providers');
+    expect(res.body).toEqual([
+      { provider: 'payme', live: false },
+      { provider: 'click', live: false },
+    ]);
+  });
+
+  it('привязка карты: код из SMS, маска без токена, чужую карту не использовать', async () => {
+    const fan = await register('fan@example.com');
+    const bad = await call('post', '/me/payment-methods', fan, {
+      provider: 'click',
+      number: '1234',
+      expire: '0329',
+    });
+    expect(bad.status).toBe(400);
+
+    const added = await call('post', '/me/payment-methods', fan, {
+      provider: 'click',
+      number: '8600 1111 2222 3333',
+      expire: '0329',
+    });
+    expect(added.body).toMatchObject({ verified: false, provider: 'click' });
+    expect(added.body.token).toBeUndefined();
+    expect((await call('get', '/me/payment-methods', fan)).body).toHaveLength(
+      0,
+    );
+
+    const wrong = await call(
+      'post',
+      `/me/payment-methods/${added.body.id}/verify`,
+      fan,
+      { code: '111111' },
+    );
+    expect(wrong.status).toBe(422);
+    expect(wrong.body.error).toBe('invalid_code');
+
+    const ok = await call(
+      'post',
+      `/me/payment-methods/${added.body.id}/verify`,
+      fan,
+      { code: '666666' },
+    );
+    expect(ok.body).toMatchObject({
+      verified: true,
+      cardMask: '8600 **** **** 3333',
+    });
+    const list = (await call('get', '/me/payment-methods', fan)).body;
+    expect(list).toHaveLength(1);
+    expect(list[0].token).toBeUndefined();
+
+    const { basic } = await setupCreator();
+    const stranger = await register('stranger@example.com');
+    const res = await call('post', `/tiers/${basic.id}/subscribe`, stranger, {
+      paymentMethodId: added.body.id,
+    });
+    expect(res.status).toBe(404);
+  });
+
+  it('неподтверждённой картой платить нельзя', async () => {
+    const { basic } = await setupCreator();
+    const fan = await register('fan@example.com');
+    const added = await call('post', '/me/payment-methods', fan, {
+      provider: 'payme',
+      number: '8600123456780001',
+      expire: '0329',
+    });
+    const res = await call('post', `/tiers/${basic.id}/subscribe`, fan, {
+      paymentMethodId: added.body.id,
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('card_not_verified');
+  });
+
+  it('оплата через Click: сумма и описание, платёж в истории', async () => {
+    const { basic } = await setupCreator();
+    const fan = await register('fan@example.com');
+    const card = await addCard(fan, '8600 1234 5678 0009', 'click');
+    const res = await call('post', `/tiers/${basic.id}/subscribe`, fan, {
+      paymentMethodId: card,
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.payment).toMatchObject({
+      status: 'succeeded',
+      provider: 'click',
+      amountTiyin: 3_000_000,
+    });
+    expect(res.body.subscription).toMatchObject({
+      status: 'active',
+      provider: 'click',
+      paymentMethodId: card,
+    });
+    expect(clickFake.charges.at(-1)?.description).toBe(
+      'Crevo: подписка на Anna, тариф «Basic», 30 000 сум',
+    );
+    const history = (await call('get', '/me/payments', fan)).body;
+    expect(history).toHaveLength(1);
+    expect(history[0].subscriptionId).toBe(res.body.subscription.id);
+  });
+
+  it('отказ банка: 402, платёж failed, подписки нет', async () => {
+    const { basic } = await setupCreator();
+    const fan = await register('fan@example.com');
+    const card = await addCard(fan, '8600 1234 5678 0002');
+    const res = await call('post', `/tiers/${basic.id}/subscribe`, fan, {
+      paymentMethodId: card,
+    });
+    expect(res.status).toBe(402);
+    expect(res.body.message).toBe('card_declined');
+    expect(await db.subscription.count()).toBe(0);
+    expect(await db.payment.findFirst()).toMatchObject({ status: 'failed' });
+  });
+
+  it('ответ провайдера не окончательный: pending, затем сверка активирует подписку', async () => {
+    const { basic } = await setupCreator();
+    const fan = await register('fan@example.com');
+    payments.pendingNext = true;
+    const res = await subscribe(fan, basic.id);
+    expect(res.status).toBe(201);
+    expect(res.body.payment.status).toBe('pending');
+    expect(res.sub).toBeNull();
+
+    // Пока платёж в обработке, второй раз не списываем.
+    expect((await subscribe(fan, basic.id)).body.error).toBe(
+      'payment_in_progress',
+    );
+
+    const checked = await call('get', `/payments/${res.body.payment.id}`, fan);
+    expect(checked.body.payment.status).toBe('succeeded');
+    expect(checked.body.subscription.status).toBe('active');
+    const stranger = await register('stranger@example.com');
+    expect(
+      (await call('get', `/payments/${res.body.payment.id}`, stranger)).status,
+    ).toBe(404);
+  });
+
+  it('renewDue сверяет зависший pending-платёж продления', async () => {
+    const { basic } = await setupCreator();
+    const fan = await register('fan@example.com');
+    const sub = (await subscribe(fan, basic.id)).sub;
+    const service = app.get(SubscriptionsService);
+    const end = new Date(sub.currentPeriodEnd);
+
+    payments.pendingNext = true;
+    expect(
+      await service.renewDue(new Date(end.getTime() + 1000)),
+    ).toMatchObject({ pending: 1, renewed: 0 });
+    // Через час: платёж сверен (прошёл), подписка продлена, повторного списания нет.
+    const charges = payments.charges.length;
+    const later = await service.renewDue(new Date(end.getTime() + 3_600_000));
+    expect(later).toMatchObject({ reconciled: 1, renewed: 0 });
+    expect(payments.charges.length).toBe(charges);
+    const renewed = await db.subscription.findUniqueOrThrow({
+      where: { id: sub.id },
+    });
+    expect(renewed.status).toBe('active');
+    expect(renewed.currentPeriodStart.toISOString()).toBe(end.toISOString());
+  });
+
+  it('продление не списывает дважды: параллельный запуск и повтор в тот же день', async () => {
+    const { basic } = await setupCreator();
+    const fan = await register('fan@example.com');
+    const sub = (await subscribe(fan, basic.id)).sub;
+    const service = app.get(SubscriptionsService);
+    const at = new Date(new Date(sub.currentPeriodEnd).getTime() + 1000);
+    const before = payments.charges.length;
+
+    payments.failNext = true;
+    await Promise.all([service.renewDue(at), service.renewDue(at)]);
+    expect(payments.charges.length).toBe(before + 1);
+    await service.renewDue(new Date(at.getTime() + 3_600_000));
+    expect(payments.charges.length).toBe(before + 1);
+    expect(
+      (await db.subscription.findUniqueOrThrow({ where: { id: sub.id } }))
+        .status,
+    ).toBe('past_due');
+  });
+
+  it('удалённая карта: продление не проходит, новая карта спасает подписку', async () => {
+    const { basic } = await setupCreator();
+    const fan = await register('fan@example.com');
+    const sub = (await subscribe(fan, basic.id)).sub;
+    const service = app.get(SubscriptionsService);
+    const end = new Date(sub.currentPeriodEnd);
+
+    expect(
+      (await call('delete', `/me/payment-methods/${sub.paymentMethodId}`, fan))
+        .status,
+    ).toBe(200);
+    expect(
+      (await service.renewDue(new Date(end.getTime() + 1000))).pastDue,
+    ).toBe(1);
+    expect(
+      await db.payment.findFirst({ where: { kind: 'renewal' } }),
+    ).toMatchObject({ status: 'failed', error: 'no_payment_method' });
+
+    const card = await addCard(fan, '8600 9999 8888 0007', 'click');
+    const changed = await call(
+      'post',
+      `/subscriptions/${sub.id}/payment-method`,
+      fan,
+      { paymentMethodId: card },
+    );
+    expect(changed.body).toMatchObject({
+      provider: 'click',
+      paymentMethodId: card,
+    });
+    expect(
+      (await service.renewDue(new Date(end.getTime() + DAY))).renewed,
+    ).toBe(1);
   });
 });

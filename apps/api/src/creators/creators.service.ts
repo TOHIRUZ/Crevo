@@ -62,6 +62,25 @@ export class CreatorsService {
     return { ...rest, subscriberCount };
   }
 
+  /** Тариф с кратким профилем автора: для страницы оформления подписки. */
+  async publicTier(tierId: string) {
+    const tier = await this.db.tier.findUnique({
+      where: { id: tierId },
+      include: {
+        creator: {
+          select: {
+            id: true,
+            handle: true,
+            displayName: true,
+            avatarUrl: true,
+          },
+        },
+      },
+    });
+    if (!tier || tier.isArchived) throw notFound('Тариф');
+    return tier;
+  }
+
   createTier(viewer: Viewer, input: CreateTierInput) {
     return this.db.tier.create({
       data: { ...input, creatorId: requireCreator(viewer) },

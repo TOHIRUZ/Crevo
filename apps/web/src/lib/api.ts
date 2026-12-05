@@ -46,6 +46,15 @@ const errorTexts: Record<string, string> = {
   upload_failed: 'Не удалось загрузить файл. Попробуйте ещё раз.',
   creator_required: 'Сначала создайте страницу автора.',
   network: 'Не удалось связаться с сервером. Проверьте интернет и попробуйте ещё раз.',
+  payment_failed: 'Оплата не прошла: банк отклонил списание. Проверьте баланс карты или выберите другую.',
+  payment_in_progress: 'Предыдущая оплата ещё обрабатывается. Подождите минуту и обновите страницу.',
+  already_subscribed: 'Вы уже подписаны на этот тариф.',
+  subscription_canceled_use_resume: 'Подписка отменена, но ещё действует. Возобновите её в кабинете.',
+  cannot_subscribe_to_self: 'Нельзя подписаться на собственную страницу.',
+  card_not_verified: 'Карта не подтверждена кодом из SMS.',
+  provider_unavailable: 'Платёжная система сейчас не отвечает. Попробуйте через несколько минут.',
+  provider_not_configured: 'Этот способ оплаты пока не подключён.',
+  resend_not_supported: 'Click не отправляет код повторно. Введите данные карты ещё раз.',
 };
 
 export function errorText(err: unknown): string {
@@ -104,4 +113,62 @@ export function putFile(
     xhr.onerror = () => reject(new ApiRequestError(0, 'network', 'network'));
     xhr.send(file);
   });
+}
+
+// Оплата и подписки
+
+export type CardProvider = 'payme' | 'click';
+export type ProviderInfo = { provider: CardProvider; live: boolean };
+
+export type PaymentMethod = {
+  id: string;
+  provider: CardProvider;
+  cardMask: string | null;
+  phoneMask: string | null;
+  verified: boolean;
+  createdAt: string;
+};
+
+export type PublicTier = {
+  id: string;
+  title: string;
+  description: string;
+  priceMonthlyTiyin: number;
+  level: number;
+  creator: { id: string; handle: string; displayName: string; avatarUrl: string | null };
+};
+
+export type Subscription = {
+  id: string;
+  status: 'active' | 'past_due' | 'canceled' | 'expired';
+  currentPeriodEnd: string;
+  cancelAtPeriodEnd: boolean;
+  provider: CardProvider | 'app_store' | 'google_play' | null;
+  paymentMethodId: string | null;
+  tier: { id: string; title: string; priceMonthlyTiyin: number };
+};
+
+export type MySubscription = Subscription & {
+  creator: { id: string; handle: string; displayName: string };
+  paymentMethod: { id: string; provider: CardProvider; cardMask: string | null; removedAt: string | null } | null;
+};
+
+export type Payment = {
+  id: string;
+  kind: 'initial' | 'renewal';
+  status: 'pending' | 'succeeded' | 'failed';
+  amountTiyin: number;
+  provider: CardProvider | null;
+  error: string | null;
+  subscriptionId: string | null;
+  createdAt: string;
+};
+
+export type PaymentResult = { payment: Payment; subscription: Subscription | null };
+
+export const providerNames: Record<CardProvider, string> = { payme: 'Payme', click: 'Click' };
+
+/** 3 000 000 тийинов -> «30 000 сум». */
+export function formatSum(tiyin: number): string {
+  return `${new Intl.NumberFormat('ru-RU').format(tiyin / 100).replace(/\u00a0/g, ' ')} сум`;
 }

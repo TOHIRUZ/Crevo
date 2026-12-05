@@ -11,6 +11,7 @@ import {
   type SubscriptionForAccess,
   type Viewer,
   canViewPost,
+  isSubscriptionEntitled,
 } from '../domain/access.js';
 import { requireCreator } from '../creators/creators.service.js';
 import type { Media } from '../generated/prisma/client.js';
@@ -188,6 +189,68 @@ export class PostsService {
     return {
       items: await Promise.all(
         page.map((p) => toPostView(p, viewer, sub, now, this.signMedia)),
+      ),
+      nextCursor: posts.length > limit ? page[page.length - 1].id : null,
+    };
+  }
+
+  /**
+   * Лента подписчика: опубликованные посты авторов с действующей подпиской.
+   * Посты выше тарифа подписчика приходят закрытыми (заголовок и превью), чтобы предложить повышение.
+   * ДОГАДКА: истёкшие подписки в ленту не попадают; собственные посты автора тоже не показываем.
+   */
+  async feed(viewer: Viewer, cursor?: string, limitRaw?: string) {
+    const limit = Math.min(Math.max(Number(limitRaw) || 20, 1), 50);
+    const now = new Date();
+    const subs = await this.db.subscription.findMany({
+      where: { subscriberId: viewer.userId, status: { not: 'expired' } },
+      include: { tier: { select: { level: true } } },
+    });
+    const byCreator = new Map<string, SubscriptionForAccess>();
+    for (const sub of subs) {
+      const access = {
+        status: sub.status,
+        currentPeriodEnd: sub.currentPeriodEnd,
+        tierLevel: sub.tier.level,
+      };
+      if (isSubscriptionEntitled(access, now))
+        byCreator.set(sub.creatorId, access);
+    }
+    if (byCreator.size === 0) return { items: [], nextCursor: null };
+    const posts = await this.db.post.findMany({
+      where: {
+        creatorId: { in: [...byCreator.keys()] },
+        publishedAt: { lte: now },
+        draft: false,
+      },
+      include: {
+        ...postInclude,
+        creator: {
+          select: {
+            id: true,
+            handle: true,
+            displayName: true,
+            avatarUrl: true,
+          },
+        },
+      },
+      orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    });
+    const page = posts.slice(0, limit);
+    return {
+      items: await Promise.all(
+        page.map(async (p) => ({
+          ...(await toPostView(
+            p,
+            viewer,
+            byCreator.get(p.creatorId) ?? null,
+            now,
+            this.signMedia,
+          )),
+          creator: p.creator,
+        })),
       ),
       nextCursor: posts.length > limit ? page[page.length - 1].id : null,
     };

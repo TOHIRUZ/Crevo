@@ -374,6 +374,94 @@ describe('доступ к постам', () => {
   });
 });
 
+describe('страница автора и лента', () => {
+  it('профиль: гость без viewer, подписчик видит свою подписку, автор isOwner', async () => {
+    const c = await setupCreator();
+    const guest = await call('get', '/creators/anna_blog');
+    expect(guest.body.viewer).toBeNull();
+    expect(guest.body.userId).toBeUndefined();
+
+    const fan = await register('fan@example.com');
+    let view = await call('get', '/creators/anna_blog', fan);
+    expect(view.body.viewer).toEqual({ isOwner: false, subscription: null });
+    await subscribe(fan, c.basic.id);
+    view = await call('get', '/creators/anna_blog', fan);
+    expect(view.body.viewer.subscription.tier).toMatchObject({
+      id: c.basic.id,
+      level: 1,
+    });
+    expect(view.body.subscriberCount).toBe(1);
+    const own = await call('get', '/creators/anna_blog', c.token);
+    expect(own.body.viewer.isOwner).toBe(true);
+  });
+
+  it('лента: только подписки, тариф выше закрыт, без черновиков, с автором', async () => {
+    const c = await setupCreator();
+    await call('post', '/posts', c.token, {
+      title: 'Draft',
+      body: 'x',
+      draft: true,
+    });
+    const other = await register('other@example.com');
+    await call('post', '/creators', other, {
+      handle: 'other',
+      displayName: 'O',
+    });
+    await call('post', '/posts', other, {
+      title: 'Not followed',
+      body: 'x',
+      visibility: 'public',
+    });
+
+    const fan = await register('fan@example.com');
+    expect((await call('get', '/me/feed')).status).toBe(401);
+    expect((await call('get', '/me/feed', fan)).body).toEqual({
+      items: [],
+      nextCursor: null,
+    });
+
+    await subscribe(fan, c.basic.id);
+    const feed = await call('get', '/me/feed', fan);
+    expect(feed.status).toBe(200);
+    const titles = feed.body.items.map((p: { title: string }) => p.title);
+    expect(titles.sort()).toEqual(['For fans', 'Hello', 'VIP']);
+    for (const item of feed.body.items) {
+      const { creator, ...post } = item;
+      expect(postViewSchema.safeParse(post).success).toBe(true);
+      expect(creator).toMatchObject({
+        handle: 'anna_blog',
+        displayName: 'Anna',
+      });
+    }
+    const vip = feed.body.items.find(
+      (p: { title: string }) => p.title === 'VIP',
+    );
+    expect(vip).toMatchObject({
+      locked: true,
+      body: null,
+      accessReason: 'higher_tier_required',
+    });
+    const fans = feed.body.items.find(
+      (p: { title: string }) => p.title === 'For fans',
+    );
+    expect(fans).toMatchObject({ locked: false, body: 'fans body' });
+
+    const page1 = await call('get', '/me/feed?limit=2', fan);
+    expect(page1.body.items).toHaveLength(2);
+    const page2 = await call(
+      'get',
+      `/me/feed?limit=2&cursor=${page1.body.nextCursor}`,
+      fan,
+    );
+    expect(page2.body.items).toHaveLength(1);
+    expect(page2.body.nextCursor).toBeNull();
+
+    // Истёкшая подписка убирает автора из ленты.
+    await db.subscription.updateMany({ data: { status: 'expired' } });
+    expect((await call('get', '/me/feed', fan)).body.items).toHaveLength(0);
+  });
+});
+
 describe('подписки', () => {
   it('нельзя подписаться на себя и дважды на тот же тариф', async () => {
     const { token, basic } = await setupCreator();

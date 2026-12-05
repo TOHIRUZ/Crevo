@@ -1,8 +1,10 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import {
   api,
+  creatorPath,
   errorText,
   formatSum,
   providerNames,
@@ -77,7 +79,10 @@ export function Billing() {
         {subs.map((sub) => (
           <div key={sub.id} style={{ display: 'grid', gap: 4, paddingTop: 10 }}>
             <span>
-              {sub.creator.displayName} · {sub.tier.title} · {formatSum(sub.tier.priceMonthlyTiyin)} в месяц
+              <Link href={creatorPath(sub.creator.handle)} style={{ fontWeight: 700 }}>
+                {sub.creator.displayName}
+              </Link>{' '}
+              · {sub.tier.title} · {formatSum(sub.tier.priceMonthlyTiyin)} в месяц
             </span>
             <span className={s.hint}>
               {statusLabels[sub.status]}

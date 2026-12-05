@@ -59,6 +59,17 @@ export class PostsController {
     return this.posts.getOne(viewer, id);
   }
 
+  /** Лента: посты авторов, на которых зритель подписан (и своих), новые сверху. */
+  @Get('me/feed')
+  @UseGuards(AuthGuard)
+  feed(
+    @CurrentViewer() viewer: Viewer,
+    @Query('cursor') cursor?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.posts.feed(viewer, cursor, limit);
+  }
+
   @Get('creators/:handle/posts')
   @UseGuards(OptionalAuthGuard)
   list(

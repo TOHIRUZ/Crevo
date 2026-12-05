@@ -18,7 +18,7 @@ import {
   updateCreatorProfileSchema,
   updateTierSchema,
 } from '@crevo/shared';
-import { AuthGuard } from '../auth/auth.guard.js';
+import { AuthGuard, OptionalAuthGuard } from '../auth/auth.guard.js';
 import { CurrentViewer } from '../auth/viewer.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import type { Viewer } from '../domain/access.js';
@@ -49,9 +49,14 @@ export class CreatorsController {
     return this.creators.updateProfile(viewer, body);
   }
 
+  /** Публичная страница автора. Со входом добавляет viewer: своя ли страница и текущая подписка. */
   @Get('creators/:handle')
-  profile(@Param('handle') handle: string) {
-    return this.creators.publicProfile(handle);
+  @UseGuards(OptionalAuthGuard)
+  profile(
+    @CurrentViewer() viewer: Viewer | null,
+    @Param('handle') handle: string,
+  ) {
+    return this.creators.publicProfile(handle, viewer);
   }
 
   @Post('creators/me/tiers')

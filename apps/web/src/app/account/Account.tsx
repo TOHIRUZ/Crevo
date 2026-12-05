@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { clearToken, errorText } from '../../lib/api';
+import { clearToken, creatorPath, errorText } from '../../lib/api';
 import s from '../_auth/form.module.css';
 import { useMe } from '../_auth/useMe';
 import { Billing } from './Billing';
@@ -33,7 +33,9 @@ export function Account() {
         <div className={s.box}>
           <span className={s.muted}>Ваша страница автора</span>
           <strong>{creatorProfile.displayName}</strong>
-          <span className={s.muted}>crevo.uz/@{creatorProfile.handle}</span>
+          <Link href={creatorPath(creatorProfile.handle)} className={s.muted}>
+            crevo.uz/@{creatorProfile.handle} →
+          </Link>
           <span className={s.hint}>Тарифы и статистика появятся здесь в следующих версиях.</span>
         </div>
       ) : (
@@ -46,13 +48,16 @@ export function Account() {
       <Billing />
 
       <div className={s.actions}>
+        <Link href="/feed" className={s.linkBtn}>
+          Лента подписок
+        </Link>
         {creatorProfile && (
-          <Link href="/studio" className={s.linkBtn}>
+          <Link href="/studio" className={s.secondary}>
             Публикации
           </Link>
         )}
         {!creatorProfile && (
-          <Link href="/creator/new" className={s.linkBtn}>
+          <Link href="/creator/new" className={s.secondary}>
             Создать страницу автора
           </Link>
         )}

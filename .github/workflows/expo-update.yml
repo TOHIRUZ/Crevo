@@ -77,7 +77,7 @@ jobs:
             fs.appendFileSync(process.env.GITHUB_ENV, `PROJECT_ID=${id}\n`);
             console.log("projectId:", id);
           '
-          echo "OWNER=$(eas whoami | head -n1)" >> "$GITHUB_ENV"
+          echo "OWNER=$(eas whoami | head -n1 | cut -d' ' -f1)" >> "$GITHUB_ENV"
 
       - name: Publish update
         working-directory: apps/mobile
@@ -90,7 +90,7 @@ jobs:
 
       - name: Links for Expo Go
         run: |
-          RUNTIME="exposdk:$(node -p "require('./apps/mobile/node_modules/expo/package.json').version.split('.')[0]").0.0"
+          RUNTIME="exposdk:$(node -p "require('fs').readFileSync('apps/mobile/package.json','utf8').match(/\"expo\": *\"[~^]?(\\d+)/)[1]").0.0"
           RUNTIME_Q="${RUNTIME/:/%3A}"
           EXP_URL="exp://u.expo.dev/${PROJECT_ID}?channel-name=${CHANNEL}&runtime-version=${RUNTIME_Q}"
           QR="https://qr.expo.dev/eas-update?projectId=${PROJECT_ID}&runtimeVersion=${RUNTIME_Q}&channel=${CHANNEL}"
@@ -108,5 +108,6 @@ jobs:
             echo
             echo "Проект EAS: https://expo.dev/projects/${PROJECT_ID} · runtime \`${RUNTIME}\` · канал \`${CHANNEL}\` · API \`${EXPO_PUBLIC_API_URL}\`"
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "Expo Go: $EXP_URL"
-          echo "QR: $QR"
+          # Ссылки в аннотациях видны на странице запуска и через API проверок.
+          echo "::notice title=Expo Go link::${EXP_URL}"
+          echo "::notice title=Expo Go QR::${QR}"

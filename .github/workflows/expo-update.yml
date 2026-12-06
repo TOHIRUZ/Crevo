@@ -1,0 +1,112 @@
+# Публикует мобильное приложение (apps/mobile) как EAS Update, чтобы его можно было открыть
+# в Expo Go на телефоне по постоянной ссылке или QR-коду, без компьютера и без сборки.
+#
+# Когда запускается: при каждом изменении приложения в main и вручную (Actions → Expo Go → Run workflow).
+# Нужен секрет репозитория EXPO_TOKEN: токен доступа аккаунта Expo
+# (expo.dev → Account settings → Access tokens → Create token).
+#
+# Открыть в Expo Go может только тот, кто вошёл в Expo Go под аккаунтом-владельцем проекта
+# (или его участник в организации Expo). Ссылка и QR-код печатаются в сводке запуска (Summary).
+name: Expo Go
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/mobile/**
+      - packages/shared/**
+      - pnpm-lock.yaml
+      - .github/workflows/expo-update.yml
+  workflow_dispatch:
+
+concurrency:
+  group: expo-update
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # Канал EAS Update, который открывает Expo Go. Ссылка на него не меняется между публикациями.
+  CHANNEL: preview
+  # Адрес API, с которым работает опубликованное приложение.
+  EXPO_PUBLIC_API_URL: https://api.crevo.uz
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check EXPO_TOKEN
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::Нет секрета EXPO_TOKEN. Создайте токен на expo.dev (Account settings → Access tokens) и добавьте его в Settings → Secrets and variables → Actions → New repository secret с именем EXPO_TOKEN."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @crevo/shared build
+
+      - name: Set up EAS CLI
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      # Создаёт проект в аккаунте Expo при первом запуске, дальше просто находит его по slug.
+      # projectId и updates.url записываются в app.json только внутри этого запуска.
+      - name: Link EAS project
+        working-directory: apps/mobile
+        run: |
+          eas init --force --non-interactive
+          node -e '
+            const fs = require("fs");
+            const j = JSON.parse(fs.readFileSync("app.json", "utf8"));
+            const id = j.expo?.extra?.eas?.projectId;
+            if (!id) { console.error("eas init did not write extra.eas.projectId"); process.exit(1); }
+            j.expo.updates = { ...(j.expo.updates || {}), url: `https://u.expo.dev/${id}` };
+            fs.writeFileSync("app.json", JSON.stringify(j, null, 2) + "\n");
+            fs.appendFileSync(process.env.GITHUB_ENV, `PROJECT_ID=${id}\n`);
+            console.log("projectId:", id);
+          '
+          echo "OWNER=$(eas whoami | head -n1)" >> "$GITHUB_ENV"
+
+      - name: Publish update
+        working-directory: apps/mobile
+        run: |
+          eas update \
+            --channel "$CHANNEL" \
+            --environment preview \
+            --message "$(git log -1 --pretty=%s)" \
+            --non-interactive
+
+      - name: Links for Expo Go
+        run: |
+          RUNTIME="exposdk:$(node -p "require('./apps/mobile/node_modules/expo/package.json').version.split('.')[0]").0.0"
+          RUNTIME_Q="${RUNTIME/:/%3A}"
+          EXP_URL="exp://u.expo.dev/${PROJECT_ID}?channel-name=${CHANNEL}&runtime-version=${RUNTIME_Q}"
+          QR="https://qr.expo.dev/eas-update?projectId=${PROJECT_ID}&runtimeVersion=${RUNTIME_Q}&channel=${CHANNEL}"
+          {
+            echo "## Открыть в Expo Go"
+            echo
+            echo "1. В Expo Go войдите под аккаунтом Expo **${OWNER}**."
+            echo "2. Наведите камеру iPhone на QR-код или откройте ссылку на телефоне."
+            echo
+            echo "![QR](${QR})"
+            echo
+            echo "Ссылка: \`${EXP_URL}\`"
+            echo
+            echo "QR-код отдельно: ${QR}"
+            echo
+            echo "Проект EAS: https://expo.dev/projects/${PROJECT_ID} · runtime \`${RUNTIME}\` · канал \`${CHANNEL}\` · API \`${EXPO_PUBLIC_API_URL}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Expo Go: $EXP_URL"
+          echo "QR: $QR"

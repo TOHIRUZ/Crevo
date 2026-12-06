@@ -24,6 +24,16 @@ API по умолчанию: тестовый сервер `https://crevo-api.up
 (корневой `.env`). Для API на своём компьютере укажите IP компьютера в сети, а не `localhost`: телефон до него
 не достучится.
 
+## Открыть на телефоне без компьютера (Expo Go)
+
+При каждом изменении приложения в `main` GitHub Actions (`.github/workflows/expo-update.yml`) публикует его как
+EAS Update в канал `preview` (API `https://api.crevo.uz`). Ссылка и QR-код постоянные, они есть в сводке запуска
+(Actions → Expo Go → последний запуск → Summary). Запустить вручную: Actions → Expo Go → Run workflow.
+
+- Нужен секрет репозитория `EXPO_TOKEN` (expo.dev → Account settings → Access tokens).
+- В Expo Go нужно войти под тем же аккаунтом Expo: чужие проекты Expo Go не открывает.
+- `runtimeVersion` с политикой `sdkVersion` даёт `exposdk:58.0.0`: такие обновления принимает Expo Go для SDK 58.
+
 ## Экраны
 
 | Путь | Что |

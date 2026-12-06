@@ -108,5 +108,6 @@ jobs:
             echo
             echo "Проект EAS: https://expo.dev/projects/${PROJECT_ID} · runtime \`${RUNTIME}\` · канал \`${CHANNEL}\` · API \`${EXPO_PUBLIC_API_URL}\`"
           } >> "$GITHUB_STEP_SUMMARY"
-          echo "Expo Go: $EXP_URL"
-          echo "QR: $QR"
+          # Ссылки в аннотациях видны на странице запуска и через API проверок.
+          echo "::notice title=Expo Go link::${EXP_URL}"
+          echo "::notice title=Expo Go QR::${QR}"

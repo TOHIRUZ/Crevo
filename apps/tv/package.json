@@ -27,11 +27,14 @@
     "web": "EXPO_PUBLIC_TV_WEB=1 expo start --web",
     "build:web": "EXPO_PUBLIC_TV_WEB=1 expo export --platform web --output-dir dist-web",
     "typecheck": "tsc --noEmit",
-    "dev": "EXPO_TV=1 expo start"
+    "dev": "EXPO_TV=1 expo start",
+    "eas-build-post-install": "pnpm --filter @crevo/shared build"
   },
   "expo": {
     "install": {
-      "exclude": ["react-native"]
+      "exclude": [
+        "react-native"
+      ]
     }
   },
   "private": true

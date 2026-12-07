@@ -140,8 +140,9 @@ jobs:
           node -e '
             const v = JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP + "/view.json", "utf8"));
             console.log("::error::" + (v.error?.errorCode ?? "") + " " + (v.error?.message ?? "нет описания"));
+            console.log("Полный лог: https://expo.dev/accounts/" + (v.project?.ownerAccount?.name ?? "") + "/projects/" + (v.project?.slug ?? "") + "/builds/" + v.id);
             (async () => {
-              for (const url of v.logFiles ?? []) {
+              for (const url of v.logFiles ?? v.logFileUrls ?? []) {
                 const text = await (await fetch(url)).text();
                 const lines = text.split("\n").filter(Boolean).map((l) => {
                   try { const j = JSON.parse(l); return `[${j.phase ?? ""}] ${j.msg ?? ""}`; } catch { return l; }

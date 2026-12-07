@@ -90,7 +90,7 @@ jobs:
 
       - name: Links for Expo Go
         run: |
-          RUNTIME="exposdk:$(node -p "require('./apps/mobile/node_modules/expo/package.json').version.split('.')[0]").0.0"
+          RUNTIME="exposdk:$(node -p "require(require.resolve('expo/package.json', { paths: ['apps/mobile'] })).version.split('.')[0]").0.0"
           RUNTIME_Q="${RUNTIME/:/%3A}"
           EXP_URL="exp://u.expo.dev/${PROJECT_ID}?channel-name=${CHANNEL}&runtime-version=${RUNTIME_Q}"
           QR="https://qr.expo.dev/eas-update?projectId=${PROJECT_ID}&runtimeVersion=${RUNTIME_Q}&channel=${CHANNEL}"

@@ -46,14 +46,17 @@ EAS Update в канал `preview` (API `https://api.crevo.uz`). Ссылка и
 | `src/app/post/[id].tsx` | пост целиком: текст, фото, видео (expo-video, HLS от Mux или файл в тестовом режиме) |
 | `src/app/photo.tsx` | фото на весь экран |
 
-## Сборка для магазинов
+## Установить на Android (APK) и Google Play
 
-`eas.json`: профили `preview` (внутренняя раздача, тестовый API) и `production` (`https://api.crevo.uz`).
-Идентификатор приложения: `uz.crevo.app`.
+GitHub → Actions → **Android build** → Run workflow → приложение `phone`, профиль `preview`.
+Сборка идёт в облаке EAS (Expo), ссылка на APK и страница сборки с QR-кодом будут в сводке запуска.
+Откройте ссылку на телефоне и разрешите установку из этого источника.
 
-```bash
-npx eas-cli@latest build --profile preview --platform all
-```
+- `preview`: APK для установки напрямую, API `https://api.crevo.uz`.
+- `production`: AAB для Google Play (номер сборки растёт сам).
+- Ключ подписи EAS создал и хранит в аккаунте Expo (expo.dev → проект crevo → Credentials). Тот же ключ нужен для
+  всех обновлений в Google Play, его нельзя удалять.
+- В собранном APK обновления по воздуху (EAS Update) пока выключены: новая версия приложения = новая сборка.
+  Expo Go продолжает получать обновления как раньше.
 
-Перед отправкой в App Store нужно удаление аккаунта из приложения (правило 5.1.1(v): если в приложении есть
-регистрация). В API его пока нет.
+Идентификатор приложения: `uz.crevo.app`. Приложение для Android TV отдельное: apps/tv.

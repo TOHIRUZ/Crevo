@@ -1,0 +1,207 @@
+import Constants from 'expo-constants';
+import { useEffect, useState } from 'react';
+import { FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Focusable, TvButton } from '../components/Focusable';
+import { PostTile, TILE_WIDTH } from '../components/PostTile';
+import { Avatar, Loading, Logo, Message } from '../components/ui';
+import { api, errorText, type FeedItem, type MySubscription } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { isEntitled, subscriptionStatusText } from '../lib/format';
+import { useNav, type HomeTab } from '../lib/nav';
+import { c, SAFE } from '../lib/theme';
+import { usePaged } from '../lib/usePaged';
+
+const TABS: { key: HomeTab; title: string }[] = [
+  { key: 'feed', title: 'Лента' },
+  { key: 'creators', title: 'Мои авторы' },
+  { key: 'account', title: 'Аккаунт' },
+];
+
+/** Главный экран: меню сверху, под ним лента, авторы или аккаунт. */
+export function HomeScreen({ initialTab = 'feed' }: { initialTab?: HomeTab }) {
+  const [tab, setTab] = useState<HomeTab>(initialTab);
+  return (
+    <View style={styles.screen}>
+      <View style={styles.top}>
+        <Logo size={24} />
+        <View style={styles.tabs}>
+          {TABS.map((t, i) => (
+            <Focusable
+              key={t.key}
+              // Переключаем раздел, как только на него навели: так принято на ТВ.
+              onFocus={() => setTab(t.key)}
+              onPress={() => setTab(t.key)}
+              autoFocus={i === 0}
+              radius={22}
+              scale={1}
+              style={[
+                styles.tab,
+                tab === t.key && { backgroundColor: c.surfaceAlt },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.tabText,
+                  { color: tab === t.key ? c.text : c.muted },
+                ]}
+              >
+                {t.title}
+              </Text>
+            </Focusable>
+          ))}
+        </View>
+      </View>
+      {tab === 'feed' ? (
+        <Feed />
+      ) : tab === 'creators' ? (
+        <Creators />
+      ) : (
+        <Account />
+      )}
+    </View>
+  );
+}
+
+function Feed() {
+  const { push } = useNav();
+  const feed = usePaged<FeedItem>('/me/feed');
+  if (feed.items === null && !feed.error) return <Loading />;
+  if (feed.error && !feed.items?.length)
+    return (
+      <Message title="Не удалось загрузить ленту" text={errorText(feed.error)}>
+        <TvButton title="Обновить" onPress={feed.reload} />
+      </Message>
+    );
+  if (!feed.items?.length)
+    return (
+      <Message
+        title="Лента пока пустая"
+        text="Здесь появятся новые посты авторов, на которых вы подписаны."
+      />
+    );
+  return (
+    <FlatList
+      data={feed.items}
+      keyExtractor={(p) => p.id}
+      numColumns={3}
+      columnWrapperStyle={{ gap: 24 }}
+      contentContainerStyle={styles.grid}
+      onEndReached={feed.loadMore}
+      onEndReachedThreshold={1}
+      renderItem={({ item }) => (
+        <PostTile
+          post={item}
+          creator={item.creator}
+          onPress={() => push({ name: 'post', id: item.id })}
+        />
+      )}
+    />
+  );
+}
+
+function Creators() {
+  const { push } = useNav();
+  const [subs, setSubs] = useState<MySubscription[] | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  useEffect(() => {
+    api<MySubscription[]>('/me/subscriptions')
+      .then((all) => setSubs(all.filter(isEntitled)))
+      .catch(setError);
+  }, []);
+  if (error)
+    return <Message title="Не удалось загрузить" text={errorText(error)} />;
+  if (!subs) return <Loading />;
+  if (!subs.length)
+    return (
+      <Message
+        title="Подписок пока нет"
+        text="Здесь будут авторы, на которых вы подписаны. Аккаунт общий с сайтом и телефоном."
+      />
+    );
+  return (
+    <ScrollView contentContainerStyle={[styles.grid, styles.wrapRow]}>
+      {subs.map((s) => (
+        <Focusable
+          key={s.id}
+          onPress={() => push({ name: 'creator', handle: s.creator.handle })}
+          style={styles.creator}
+        >
+          <Avatar
+            name={s.creator.displayName}
+            url={s.creator.avatarUrl}
+            size={72}
+          />
+          <Text style={styles.creatorName} numberOfLines={1}>
+            {s.creator.displayName}
+          </Text>
+          <Text style={styles.creatorSub} numberOfLines={2}>
+            «{s.tier.title}» · {subscriptionStatusText(s)}
+          </Text>
+        </Focusable>
+      ))}
+    </ScrollView>
+  );
+}
+
+function Account() {
+  const { me, signOut } = useAuth();
+  if (!me) return null;
+  return (
+    <View style={[styles.grid, { gap: 18, maxWidth: 640 }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
+        <Avatar name={me.user.displayName} url={null} size={72} />
+        <View style={{ gap: 4 }}>
+          <Text style={{ color: c.text, fontSize: 26, fontWeight: '700' }}>
+            {me.user.displayName}
+          </Text>
+          <Text style={{ color: c.muted, fontSize: 17 }}>{me.user.email}</Text>
+        </View>
+      </View>
+      <Text style={{ color: c.muted, fontSize: 17, lineHeight: 25 }}>
+        Один аккаунт для телевизора, телефона и сайта Crevo. Чтобы войти под
+        другим аккаунтом, выйдите и подтвердите новый код.
+      </Text>
+      <View style={{ flexDirection: 'row' }}>
+        <TvButton
+          title="Выйти"
+          variant="secondary"
+          onPress={() => void signOut()}
+        />
+      </View>
+      <Text style={{ color: c.muted, fontSize: 13 }}>
+        Crevo TV {Constants.expoConfig?.version ?? ''}
+      </Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: c.bg },
+  top: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 40,
+    paddingHorizontal: SAFE,
+    paddingTop: SAFE / 2 + 8,
+    paddingBottom: 12,
+  },
+  tabs: { flexDirection: 'row', gap: 8 },
+  tab: { paddingHorizontal: 20, paddingVertical: 10 },
+  tabText: { fontSize: 18, fontWeight: '600' },
+  grid: {
+    paddingHorizontal: SAFE,
+    paddingTop: 16,
+    paddingBottom: SAFE,
+    gap: 24,
+  },
+  wrapRow: { flexDirection: 'row', flexWrap: 'wrap' },
+  creator: {
+    width: TILE_WIDTH,
+    alignItems: 'center',
+    padding: 20,
+    gap: 8,
+    backgroundColor: c.surface,
+  },
+  creatorName: { color: c.text, fontSize: 18, fontWeight: '700' },
+  creatorSub: { color: c.muted, fontSize: 14, textAlign: 'center' },
+});

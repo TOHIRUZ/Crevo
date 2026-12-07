@@ -60,6 +60,7 @@ model User {
   payments       Payment[]
   /// Заявки на выплату, которые этот админ рассмотрел.
   reviewedPayouts Payout[] @relation("PayoutReviewer")
+  tvLogins        TvLogin[]
 }
 
 model CreatorProfile {
@@ -375,4 +376,23 @@ model Payout {
 
   @@index([creatorId, createdAt])
   @@index([status, createdAt])
+}
+
+/// Вход на телевизоре по коду (как device flow в OAuth). ТВ получает короткий userCode и показывает его на экране,
+/// зритель вводит код на сайте crevo.uz/tv, где он уже вошёл. ТВ опрашивает API по секретному deviceCode
+/// и, когда код подтверждён, получает свой токен. Храним только хэш deviceCode.
+model TvLogin {
+  id             String    @id @default(cuid())
+  deviceCodeHash String    @unique
+  /// 8 символов без похожих букв и цифр, на экране как ABCD-EFGH.
+  userCode       String    @unique
+  userId         String?
+  user           User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  approvedAt     DateTime?
+  /// ТВ забрал токен: второй раз по этому коду войти нельзя.
+  consumedAt     DateTime?
+  expiresAt      DateTime
+  createdAt      DateTime  @default(now())
+
+  @@index([expiresAt])
 }

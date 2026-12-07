@@ -29,6 +29,10 @@ on:
         default: preview
   # Первая сборка сразу после появления этого файла в main; дальше только вручную,
   # чтобы не тратить бесплатные сборки EAS на каждое изменение.
+  # ВРЕМЕННО: пробная сборка в PR, убрать перед слиянием.
+  pull_request:
+    paths:
+      - .github/workflows/android-build.yml
   push:
     branches: [main]
     paths:

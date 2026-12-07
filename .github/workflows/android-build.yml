@@ -49,7 +49,7 @@ jobs:
     steps:
       - id: pick
         env:
-          APP: ${{ inputs.app || 'both' }}
+          APP: ${{ inputs.app || (github.event_name == 'pull_request' && 'tv') || 'both' }}
         run: |
           case "$APP" in
             phone) echo 'apps=["phone"]' >> "$GITHUB_OUTPUT" ;;
@@ -130,6 +130,26 @@ jobs:
               `BUILD_ID=${b.id}\nBUILD_STATUS=${b.status}\nFILE_URL=${b.artifacts?.buildUrl ?? ""}\nAPP_VERSION=${b.appVersion ?? ""} (${b.appBuildVersion ?? ""})\n`);
           '
           exit $code
+
+      # Сборка упала на серверах EAS: печатаем причину и конец лога сюда, чтобы не искать его на expo.dev.
+      - name: Why the build failed
+        if: failure() && env.BUILD_ID != ''
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          eas build:view "$BUILD_ID" --json > "$RUNNER_TEMP/view.json" || true
+          node -e '
+            const v = JSON.parse(require("fs").readFileSync(process.env.RUNNER_TEMP + "/view.json", "utf8"));
+            console.log("::error::" + (v.error?.errorCode ?? "") + " " + (v.error?.message ?? "нет описания"));
+            (async () => {
+              for (const url of v.logFiles ?? []) {
+                const text = await (await fetch(url)).text();
+                const lines = text.split("\n").filter(Boolean).map((l) => {
+                  try { const j = JSON.parse(l); return `[${j.phase ?? ""}] ${j.msg ?? ""}`; } catch { return l; }
+                });
+                console.log(lines.slice(-200).join("\n"));
+              }
+            })();
+          '
 
       - name: Summary
         if: always()

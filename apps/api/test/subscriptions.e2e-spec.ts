@@ -734,7 +734,10 @@ describe('оплата картой (Payme, Click)', () => {
     payments.failNext = true;
     await Promise.all([service.renewDue(at), service.renewDue(at)]);
     expect(payments.charges.length).toBe(before + 1);
-    await service.renewDue(new Date(at.getTime() + 3_600_000));
+    // Повтор позже в тот же день по UTC (раньше «+1 час» после 23:00 UTC переходил на следующий день).
+    const laterSameDay = new Date(at);
+    laterSameDay.setUTCHours(23, 59, 59, 999);
+    await service.renewDue(laterSameDay);
     expect(payments.charges.length).toBe(before + 1);
     expect(
       (await db.subscription.findUniqueOrThrow({ where: { id: sub.id } }))

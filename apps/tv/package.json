@@ -1,0 +1,41 @@
+{
+  "name": "@crevo/tv",
+  "version": "0.0.0",
+  "main": "index.ts",
+  "dependencies": {
+    "@crevo/shared": "workspace:*",
+    "expo": "~58.1.1",
+    "expo-constants": "~58.0.16",
+    "expo-image": "~58.0.19",
+    "expo-secure-store": "~58.0.3",
+    "expo-status-bar": "~58.0.5",
+    "expo-video": "~58.0.14",
+    "qrcode-generator": "^2.0.4",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-native": "npm:react-native-tvos@0.88.1-0",
+    "react-native-web": "~0.21.4"
+  },
+  "devDependencies": {
+    "@react-native-tvos/config-tv": "^0.1.7",
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  },
+  "scripts": {
+    "start": "EXPO_TV=1 expo start",
+    "android": "EXPO_TV=1 expo run:android",
+    "web": "EXPO_PUBLIC_TV_WEB=1 expo start --web",
+    "build:web": "EXPO_PUBLIC_TV_WEB=1 expo export --platform web --output-dir dist-web",
+    "typecheck": "tsc --noEmit",
+    "dev": "EXPO_TV=1 expo start",
+    "eas-build-post-install": "pnpm --filter @crevo/shared build"
+  },
+  "expo": {
+    "install": {
+      "exclude": [
+        "react-native"
+      ]
+    }
+  },
+  "private": true
+}

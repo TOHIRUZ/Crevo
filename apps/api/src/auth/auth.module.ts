@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { AuthController } from './auth.controller.js';
 import { AuthGuard, OptionalAuthGuard } from './auth.guard.js';
 import { AuthService } from './auth.service.js';
+import { TvLoginService } from './tv-login.service.js';
 
 function jwtSecret(): string {
   const secret = process.env.JWT_SECRET;
@@ -14,7 +15,8 @@ function jwtSecret(): string {
 
 /**
  * ДОГАДКА: вход по email и паролю, токен на 30 дней без refresh-токенов.
- * Вход через Apple/Google и вход на ТВ по коду добавим отдельно.
+ * Вход на ТВ: по коду, который зритель подтверждает на сайте (tv-login.service.ts).
+ * Вход через Apple/Google добавим отдельно.
  */
 @Global()
 @Module({
@@ -25,7 +27,7 @@ function jwtSecret(): string {
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, AuthGuard, OptionalAuthGuard],
+  providers: [AuthService, TvLoginService, AuthGuard, OptionalAuthGuard],
   exports: [JwtModule, AuthGuard, OptionalAuthGuard],
 })
 export class AuthModule {}

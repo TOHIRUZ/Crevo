@@ -32,7 +32,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "dev": "expo start"
+    "dev": "expo start",
+    "eas-build-post-install": "pnpm --filter @crevo/shared build"
   },
   "private": true
 }

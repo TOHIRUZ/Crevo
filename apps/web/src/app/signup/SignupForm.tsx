@@ -39,7 +39,7 @@ export function SignupForm() {
     try {
       const res = await api<AuthResult>('/auth/register', { body: parsed.data });
       setToken(res.token);
-      router.push(form.get('creator') ? '/creator/new' : safeNext(params.get('next'), '/account'));
+      router.push(form.get('creator') ? '/creator/new' : safeNext(params.get('next'), '/browse'));
     } catch (err) {
       setError(errorText(err));
       setBusy(false);

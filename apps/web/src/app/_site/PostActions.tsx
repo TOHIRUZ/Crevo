@@ -2,15 +2,18 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { MAX_COMMENT_LENGTH, type CommentView, type PostStats, type PostView, type ReactionValue } from '@crevo/shared';
 import { api, errorText, getToken } from '../../lib/api';
+import { Avatar } from './Avatar';
 import s from './post.module.css';
 
 type CommentsPage = { items: CommentView[]; nextCursor: string | null };
 
 const timeText = (iso: string) =>
   new Date(iso).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+const lockedHint = 'Оценки и комментарии доступны тем, кому открыт пост';
 
 /** Счётчик после смены оценки зрителя: до ответа сервера показываем результат сразу. */
 function optimistic(stats: PostStats, value: ReactionValue | null): PostStats {
@@ -23,37 +26,29 @@ function optimistic(stats: PostStats, value: ReactionValue | null): PostStats {
 }
 
 const ThumbIcon = ({ down }: { down?: boolean }) => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={down ? { transform: 'rotate(180deg)' } : undefined}>
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden style={down ? { transform: 'rotate(180deg)' } : undefined}>
     <path d="M7 10v11H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h3Zm0 0 4-7a2.5 2.5 0 0 1 2.5 2.5V9h5.2a2 2 0 0 1 2 2.3l-1.3 8A2 2 0 0 1 17.4 21H7" />
   </svg>
 );
-const CommentIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12Z" />
-  </svg>
-);
 
-/** Лайк, дизлайк и комментарии под постом. Закрытый пост показывает счётчики, но оценить его нельзя. */
-export function PostActions({ post }: { post: PostView }) {
+function useLoginRedirect() {
   const router = useRouter();
   const pathname = usePathname();
-  const [stats, setStats] = useState(post.stats);
-  const [open, setOpen] = useState(false);
-  const [comments, setComments] = useState<CommentView[] | null>(null);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const loggedIn = Boolean(getToken());
-  const lockedHint = 'Оценки и комментарии доступны тем, кому открыт пост';
+  return () => router.push(`/login?next=${encodeURIComponent(pathname)}`);
+}
 
-  const toLogin = () => router.push(`/login?next=${encodeURIComponent(pathname)}`);
+/** Лайк и дизлайк одной «таблеткой». У закрытого поста счётчики видны, но оценить нельзя. */
+export function Reactions({ post }: { post: PostView }) {
+  const toLogin = useLoginRedirect();
+  const [stats, setStats] = useState(post.stats);
+  const [error, setError] = useState<string | null>(null);
 
   async function react(value: ReactionValue) {
-    if (!loggedIn) return toLogin();
+    if (!getToken()) return toLogin();
     const next = stats.myReaction === value ? null : value;
     const before = stats;
     setStats(optimistic(stats, next));
+    setError(null);
     try {
       setStats(await api<PostStats>(`/posts/${post.id}/reaction`, { method: 'PUT', body: { value: next }, auth: true }));
     } catch (err) {
@@ -61,6 +56,50 @@ export function PostActions({ post }: { post: PostView }) {
       setError(errorText(err));
     }
   }
+
+  return (
+    <div className={s.reactWrap}>
+      <div className={s.pill} title={post.locked ? lockedHint : undefined}>
+        <button
+          type="button"
+          className={`${s.pillBtn} ${stats.myReaction === 'like' ? s.pillOn : ''}`}
+          onClick={() => void react('like')}
+          disabled={post.locked}
+          aria-pressed={stats.myReaction === 'like'}
+          aria-label={`Нравится: ${stats.likes}`}
+          title={post.locked ? lockedHint : 'Нравится'}
+        >
+          <ThumbIcon /> {stats.likes}
+        </button>
+        <span className={s.pillSep} />
+        <button
+          type="button"
+          className={`${s.pillBtn} ${stats.myReaction === 'dislike' ? s.pillOnBad : ''}`}
+          onClick={() => void react('dislike')}
+          disabled={post.locked}
+          aria-pressed={stats.myReaction === 'dislike'}
+          aria-label={`Не нравится: ${stats.dislikes}`}
+          title={post.locked ? lockedHint : 'Не нравится'}
+        >
+          <ThumbIcon down /> {stats.dislikes || ''}
+        </button>
+      </div>
+      {error && <div className={s.actionError}>{error}</div>}
+    </div>
+  );
+}
+
+/** Комментарии под постом: форма сверху, список, «Показать ещё». */
+export function Comments({ post }: { post: PostView }) {
+  const pathname = usePathname();
+  const [count, setCount] = useState(post.stats.comments);
+  const [comments, setComments] = useState<CommentView[] | null>(null);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const [focused, setFocused] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [loggedIn] = useState(() => Boolean(getToken()));
 
   async function load(after: string | null) {
     try {
@@ -73,12 +112,20 @@ export function PostActions({ post }: { post: PostView }) {
     }
   }
 
-  function toggle() {
-    const next = !open;
-    setOpen(next);
-    setError(null);
-    if (next && comments === null) void load(null);
-  }
+  useEffect(() => {
+    if (post.locked) return;
+    let cancelled = false;
+    api<CommentsPage>(`/posts/${post.id}/comments`, { auth: true })
+      .then((page) => {
+        if (cancelled) return;
+        setComments(page.items);
+        setCursor(page.nextCursor);
+      })
+      .catch((err: unknown) => !cancelled && setError(errorText(err)));
+    return () => {
+      cancelled = true;
+    };
+  }, [post.id, post.locked]);
 
   async function send(e: FormEvent) {
     e.preventDefault();
@@ -89,8 +136,9 @@ export function PostActions({ post }: { post: PostView }) {
     try {
       const created = await api<CommentView>(`/posts/${post.id}/comments`, { body: { body }, auth: true });
       setComments((prev) => [...(prev ?? []), created]);
-      setStats((st) => ({ ...st, comments: st.comments + 1 }));
+      setCount((n) => n + 1);
       setDraft('');
+      setFocused(false);
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -102,60 +150,70 @@ export function PostActions({ post }: { post: PostView }) {
     try {
       await api(`/comments/${id}`, { method: 'DELETE', auth: true });
       setComments((prev) => prev?.filter((c) => c.id !== id) ?? null);
-      setStats((st) => ({ ...st, comments: Math.max(0, st.comments - 1) }));
+      setCount((n) => Math.max(0, n - 1));
     } catch (err) {
       setError(errorText(err));
     }
   }
 
   return (
-    <div className={s.actionsWrap}>
-      <div className={s.actions}>
-        <button
-          type="button"
-          className={`${s.action} ${stats.myReaction === 'like' ? s.actionOn : ''}`}
-          onClick={() => void react('like')}
-          disabled={post.locked}
-          title={post.locked ? lockedHint : 'Нравится'}
-          aria-pressed={stats.myReaction === 'like'}
-          aria-label={`Нравится: ${stats.likes}`}
-        >
-          <ThumbIcon /> {stats.likes}
-        </button>
-        <button
-          type="button"
-          className={`${s.action} ${stats.myReaction === 'dislike' ? s.actionOnBad : ''}`}
-          onClick={() => void react('dislike')}
-          disabled={post.locked}
-          title={post.locked ? lockedHint : 'Не нравится'}
-          aria-pressed={stats.myReaction === 'dislike'}
-          aria-label={`Не нравится: ${stats.dislikes}`}
-        >
-          <ThumbIcon down /> {stats.dislikes}
-        </button>
-        <button
-          type="button"
-          className={`${s.action} ${open ? s.actionOn : ''}`}
-          onClick={toggle}
-          disabled={post.locked}
-          title={post.locked ? lockedHint : 'Комментарии'}
-          aria-expanded={open}
-          aria-label={`Комментарии: ${stats.comments}`}
-        >
-          <CommentIcon /> {stats.comments}
-        </button>
-      </div>
-      {error && !open && <div className={s.actionError}>{error}</div>}
-
-      {open && (
-        <div className={s.comments}>
-          {comments === null && !error ? (
-            <p className={s.commentsNote}>Загрузка…</p>
-          ) : comments && comments.length === 0 ? (
-            <p className={s.commentsNote}>Пока нет комментариев. Напишите первым!</p>
-          ) : (
-            comments?.map((c) => (
-              <div key={c.id} className={s.comment}>
+    <section className={s.comments} aria-label="Комментарии">
+      <h2 className={s.commentsTitle}>
+        {count} {plural(count)}
+      </h2>
+      {post.locked ? (
+        <p className={s.commentsNote}>{lockedHint}.</p>
+      ) : loggedIn ? (
+        <form className={s.commentForm} onSubmit={(e) => void send(e)}>
+          <textarea
+            className={s.commentInput}
+            placeholder="Введите комментарий"
+            value={draft}
+            maxLength={MAX_COMMENT_LENGTH}
+            rows={focused || draft ? 2 : 1}
+            onFocus={() => setFocused(true)}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                e.currentTarget.form?.requestSubmit();
+              }
+            }}
+          />
+          {(focused || draft) && (
+            <div className={s.commentButtons}>
+              <button
+                type="button"
+                className={s.commentCancel}
+                onClick={() => {
+                  setDraft('');
+                  setFocused(false);
+                }}
+              >
+                Отмена
+              </button>
+              <button type="submit" className={s.commentSend} disabled={busy || !draft.trim()}>
+                Оставить комментарий
+              </button>
+            </div>
+          )}
+        </form>
+      ) : (
+        <p className={s.commentsNote}>
+          <Link href={`/login?next=${encodeURIComponent(pathname)}`}>Войдите</Link>, чтобы оставить комментарий.
+        </p>
+      )}
+      {error && <div className={s.actionError}>{error}</div>}
+      {!post.locked &&
+        (comments === null && !error ? (
+          <p className={s.commentsNote}>Загрузка…</p>
+        ) : comments && comments.length === 0 ? (
+          <p className={s.commentsNote}>Пока нет комментариев. Напишите первым!</p>
+        ) : (
+          comments?.map((c) => (
+            <div key={c.id} className={s.comment}>
+              <Avatar name={c.author.displayName} url={null} size={36} />
+              <div className={s.commentMain}>
                 <div className={s.commentHead}>
                   <strong>{c.author.displayName}</strong>
                   {c.author.isPostAuthor && <span className={s.authorTag}>автор</span>}
@@ -168,41 +226,22 @@ export function PostActions({ post }: { post: PostView }) {
                 </div>
                 <div className={s.commentBody}>{c.body}</div>
               </div>
-            ))
-          )}
-          {cursor && (
-            <button type="button" className={s.commentsMore} onClick={() => void load(cursor)}>
-              Показать ещё
-            </button>
-          )}
-          {error && <div className={s.actionError}>{error}</div>}
-          {loggedIn ? (
-            <form className={s.commentForm} onSubmit={(e) => void send(e)}>
-              <textarea
-                className={s.commentInput}
-                placeholder="Написать комментарий…"
-                value={draft}
-                maxLength={MAX_COMMENT_LENGTH}
-                rows={2}
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    e.currentTarget.form?.requestSubmit();
-                  }
-                }}
-              />
-              <button type="submit" className={s.commentSend} disabled={busy || !draft.trim()}>
-                Отправить
-              </button>
-            </form>
-          ) : (
-            <p className={s.commentsNote}>
-              <Link href={`/login?next=${encodeURIComponent(pathname)}`}>Войдите</Link>, чтобы оставить комментарий.
-            </p>
-          )}
-        </div>
+            </div>
+          ))
+        ))}
+      {cursor && (
+        <button type="button" className={s.commentsMore} onClick={() => void load(cursor)}>
+          Показать ещё
+        </button>
       )}
-    </div>
+    </section>
   );
+}
+
+function plural(n: number) {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return 'комментарий';
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'комментария';
+  return 'комментариев';
 }

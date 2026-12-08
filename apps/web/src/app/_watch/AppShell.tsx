@@ -1,0 +1,258 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { creatorPath } from '../../lib/api';
+import { Avatar } from '../_site/Avatar';
+import {
+  CardIcon,
+  ClockIcon,
+  CloseIcon,
+  HistoryIcon,
+  HomeIcon,
+  MenuIcon,
+  PlusIcon,
+  ResumeIcon,
+  SearchIcon,
+  StudioIcon,
+  SubsIcon,
+  TvIcon,
+  UserIcon,
+} from './icons';
+import { useSession } from './session';
+import s from './shell.module.css';
+
+const MAIN = [
+  { href: '/browse', label: 'Главная', short: 'Главная', icon: HomeIcon },
+  { href: '/feed', label: 'Подписки', short: 'Подписки', icon: SubsIcon },
+];
+const LIBRARY = [
+  { href: '/continue', label: 'Продолжить просмотр', short: 'Продолжить', icon: ResumeIcon },
+  { href: '/watch-later', label: 'Смотреть позже', short: 'Позже', icon: ClockIcon },
+  { href: '/history', label: 'История', short: 'История', icon: HistoryIcon },
+];
+
+const WIDE = '(min-width: 1280px)';
+
+/**
+ * Каркас зрителя в стиле видеоплатформы: шапка с поиском, боковое меню
+ * (широкое на больших экранах, узкая полоса на средних, выезжающее на телефоне)
+ * и нижняя панель вкладок на телефоне.
+ */
+export function AppShell({ children }: { children: ReactNode }) {
+  // Адрес страницы известен только при запросе: каркас рендерится внутри Suspense.
+  return (
+    <Suspense fallback={null}>
+      <Shell>{children}</Shell>
+    </Suspense>
+  );
+}
+
+function Shell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const { signedIn, session } = useSession();
+  const [collapsed, setCollapsed] = useState(false);
+  const [drawer, setDrawer] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  // Переход на другую страницу закрывает выезжающее меню и поиск на телефоне.
+  const [prevPath, setPrevPath] = useState(pathname);
+  if (prevPath !== pathname) {
+    setPrevPath(pathname);
+    setDrawer(false);
+    setSearchOpen(false);
+  }
+
+  useEffect(() => {
+    if (!drawer) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setDrawer(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drawer]);
+
+  function toggleMenu() {
+    if (window.matchMedia(WIDE).matches) setCollapsed((c) => !c);
+    else setDrawer((d) => !d);
+  }
+
+  const isActive = (href: string) => pathname === href || (href !== '/browse' && pathname.startsWith(`${href}/`));
+  const me = session?.me;
+  const isCreator = Boolean(me?.creatorProfile);
+
+  const nav = (
+    <nav className={s.navList} aria-label="Разделы">
+      {MAIN.map((item) => (
+        <NavItem key={item.href} {...item} active={isActive(item.href)} />
+      ))}
+      <div className={s.sep} />
+      <div className={s.navHeading}>Вы</div>
+      {LIBRARY.map((item) => (
+        <NavItem key={item.href} {...item} active={isActive(item.href)} />
+      ))}
+      <NavItem href="/account" label="Подписки и оплата" icon={CardIcon} active={isActive('/account')} />
+      {session && session.subs.length > 0 && (
+        <>
+          <div className={s.sep} />
+          <div className={s.navHeading}>Мои авторы</div>
+          {session.subs.map((sub) => (
+            <Link key={sub.id} href={creatorPath(sub.creator.handle)} className={`${s.navItem} ${pathname === `/c/${sub.creator.handle}` ? s.navActive : ''}`}>
+              <Avatar name={sub.creator.displayName} url={sub.creator.avatarUrl} size={26} />
+              <span className={s.navText}>{sub.creator.displayName}</span>
+            </Link>
+          ))}
+        </>
+      )}
+      <div className={s.sep} />
+      {isCreator && <NavItem href="/studio" label="Кабинет автора" icon={StudioIcon} active={isActive('/studio')} />}
+      <NavItem href="/tv" label="Смотреть на ТВ" icon={TvIcon} active={isActive('/tv')} />
+      {signedIn === false && (
+        <div className={s.navSignin}>
+          <span>Войдите, чтобы подписываться на авторов, сохранять видео и продолжать с того же места.</span>
+          <Link href={`/login?next=${encodeURIComponent(pathname)}`} className={s.signinBtn}>
+            <UserIcon size={20} /> Войти
+          </Link>
+        </div>
+      )}
+      <div className={s.navFoot}>
+        <Link href="/">О Crevo</Link> · <Link href="/signup?as=creator">Авторам</Link>
+        <div>© Crevo</div>
+      </div>
+    </nav>
+  );
+
+  return (
+    <div className={`${s.app} ${collapsed ? s.collapsed : ''}`}>
+      <header className={s.top}>
+        <div className={s.topLeft}>
+          <button type="button" className={s.iconBtn} onClick={toggleMenu} aria-label="Меню">
+            <MenuIcon />
+          </button>
+          <Link href="/browse" className={s.logo} aria-label="Crevo, главная">
+            <span className={s.mark}>C</span>
+            <span className={s.logoText}>Crevo</span>
+          </Link>
+        </div>
+
+        <Suspense fallback={<div className={s.search} />}>
+          <SearchBox open={searchOpen} onClose={() => setSearchOpen(false)} />
+        </Suspense>
+
+        <div className={s.topRight}>
+          <button type="button" className={`${s.iconBtn} ${s.searchToggle}`} onClick={() => setSearchOpen(true)} aria-label="Поиск">
+            <SearchIcon />
+          </button>
+          {isCreator && (
+            <Link href="/studio/post" className={s.createBtn} title="Новая публикация">
+              <PlusIcon size={20} />
+              <span>Создать</span>
+            </Link>
+          )}
+          {signedIn === true && (
+            <Link href="/account" className={s.me} title={me?.user.displayName ?? 'Кабинет'}>
+              <Avatar name={me?.user.displayName ?? '·'} url={null} size={34} />
+            </Link>
+          )}
+          {signedIn === false && (
+            <Link href={`/login?next=${encodeURIComponent(pathname)}`} className={s.signinBtn}>
+              <UserIcon size={20} /> Войти
+            </Link>
+          )}
+        </div>
+      </header>
+
+      <div className={s.body}>
+        <aside className={s.side}>{nav}</aside>
+        <aside className={s.rail} aria-label="Разделы">
+          {[...MAIN, ...LIBRARY.slice(1)].map((item) => (
+            <Link key={item.href} href={item.href} className={`${s.railItem} ${isActive(item.href) ? s.railActive : ''}`}>
+              <item.icon size={22} />
+              <span>{item.short}</span>
+            </Link>
+          ))}
+        </aside>
+        <div className={`${s.drawerWrap} ${drawer ? s.drawerOpen : ''}`} aria-hidden={!drawer}>
+          <div className={s.scrim} onClick={() => setDrawer(false)} />
+          <aside className={s.drawer}>
+            <div className={s.drawerHead}>
+              <button type="button" className={s.iconBtn} onClick={() => setDrawer(false)} aria-label="Закрыть меню">
+                <MenuIcon />
+              </button>
+              <Link href="/browse" className={s.logo}>
+                <span className={s.mark}>C</span>
+                <span>Crevo</span>
+              </Link>
+            </div>
+            {nav}
+          </aside>
+        </div>
+        <main className={s.main}>{children}</main>
+      </div>
+
+      <nav className={s.tabs} aria-label="Разделы">
+        {[...MAIN, ...LIBRARY.slice(1)].map((item) => (
+          <Link key={item.href} href={item.href} className={`${s.tab} ${isActive(item.href) ? s.tabActive : ''}`}>
+            <item.icon size={22} />
+            <span>{item.short}</span>
+          </Link>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+function NavItem({ href, label, icon: I, active }: { href: string; label: string; icon: typeof HomeIcon; active: boolean }) {
+  return (
+    <Link href={href} className={`${s.navItem} ${active ? s.navActive : ''}`} aria-current={active ? 'page' : undefined}>
+      <I size={22} />
+      <span className={s.navText}>{label}</span>
+    </Link>
+  );
+}
+
+/** Поиск по названиям постов и именам авторов: ведёт на главную с ?q=. */
+function SearchBox({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const router = useRouter();
+  const params = useSearchParams();
+  const pathname = usePathname();
+  const current = pathname === '/browse' ? (params.get('q') ?? '') : '';
+  const [q, setQ] = useState(current);
+  const [prev, setPrev] = useState(current);
+  if (prev !== current) {
+    setPrev(current);
+    setQ(current);
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const text = q.trim();
+    router.push(text ? `/browse?q=${encodeURIComponent(text)}` : '/browse');
+  }
+
+  return (
+    <form className={`${s.search} ${open ? s.searchOpen : ''}`} onSubmit={submit} role="search">
+      <button type="button" className={`${s.iconBtn} ${s.searchBack}`} onClick={onClose} aria-label="Закрыть поиск">
+        <CloseIcon />
+      </button>
+      <div className={s.searchField}>
+        <SearchIcon size={18} className={s.searchLead} />
+        <input
+          className={s.searchInput}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Поиск видео, постов и авторов"
+          aria-label="Поиск"
+          autoFocus={open}
+        />
+        {q && (
+          <button type="button" className={s.searchClear} onClick={() => setQ('')} aria-label="Очистить">
+            <CloseIcon size={18} />
+          </button>
+        )}
+      </div>
+      <button type="submit" className={s.searchBtn} aria-label="Найти">
+        <SearchIcon size={20} />
+      </button>
+    </form>
+  );
+}

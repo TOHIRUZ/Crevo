@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { clearToken, creatorPath, errorText } from '../../lib/api';
+import { resetSession } from '../_watch/session';
 import s from '../_auth/form.module.css';
 import { useMe } from '../_auth/useMe';
 import { Billing } from './Billing';
@@ -16,6 +17,7 @@ export function Account() {
 
   function logout() {
     clearToken();
+    resetSession();
     router.push('/');
   }
 

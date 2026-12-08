@@ -1,13 +1,13 @@
 import type { Metadata } from 'next';
-import { SiteShell } from '../_site/SiteShell';
+import { AppShell } from '../_watch/AppShell';
 import { Feed } from './Feed';
 
-export const metadata: Metadata = { title: 'Лента · Crevo' };
+export const metadata: Metadata = { title: 'Подписки · Crevo' };
 
 export default function FeedPage() {
   return (
-    <SiteShell>
+    <AppShell>
       <Feed />
-    </SiteShell>
+    </AppShell>
   );
 }

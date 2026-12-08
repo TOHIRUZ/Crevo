@@ -83,7 +83,7 @@ export const getToken = () => (typeof window === 'undefined' ? null : window.loc
 export const setToken = (token: string) => window.localStorage.setItem(TOKEN_KEY, token);
 export const clearToken = () => window.localStorage.removeItem(TOKEN_KEY);
 
-export async function api<T>(path: string, init: { method?: string; body?: unknown; auth?: boolean } = {}): Promise<T> {
+export async function api<T>(path: string, init: { method?: string; body?: unknown; auth?: boolean; keepalive?: boolean } = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
   if (init.auth) {
@@ -96,6 +96,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
       method: init.method ?? (init.body !== undefined ? 'POST' : 'GET'),
       headers,
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      // Запрос доживает до конца, даже если вкладку закрывают (позиция просмотра).
+      keepalive: init.keepalive,
     });
   } catch {
     throw new ApiRequestError(0, 'network', 'network');

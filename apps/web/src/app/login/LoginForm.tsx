@@ -13,7 +13,7 @@ export function LoginForm() {
   const params = useSearchParams();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const next = safeNext(params.get('next'), '/account');
+  const next = safeNext(params.get('next'), '/browse');
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -58,7 +58,7 @@ export function LoginForm() {
         </button>
       </form>
       <p className={s.alt}>
-        Нет аккаунта? <Link href={`/signup${next !== '/account' ? `?next=${encodeURIComponent(next)}` : ''}`}>Зарегистрироваться</Link>
+        Нет аккаунта? <Link href={`/signup${next !== '/browse' ? `?next=${encodeURIComponent(next)}` : ''}`}>Зарегистрироваться</Link>
       </p>
     </>
   );

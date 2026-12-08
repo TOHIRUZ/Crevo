@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import type { PostView } from '@crevo/shared';
 import { Avatar } from '../../components/Avatar';
-import { PostCard } from '../../components/PostCard';
+import { VideoCard } from '../../components/VideoCard';
 import { ErrorBox, Loading, Message } from '../../components/ui';
 import {
   api,
@@ -64,7 +64,21 @@ export default function CreatorScreen() {
         contentContainerStyle={styles.list}
         data={posts.items ?? []}
         keyExtractor={(p) => p.id}
-        renderItem={({ item }) => <PostCard post={item} />}
+        renderItem={({ item }) =>
+          creator ? (
+            <VideoCard
+              post={{
+                ...item,
+                creator: {
+                  id: creator.id,
+                  handle: creator.handle,
+                  displayName: creator.displayName,
+                  avatarUrl: creator.avatarUrl,
+                },
+              }}
+            />
+          ) : null
+        }
         onEndReached={posts.loadMore}
         onEndReachedThreshold={0.5}
         refreshControl={
@@ -75,7 +89,9 @@ export default function CreatorScreen() {
           />
         }
         ListHeaderComponent={
-          <View style={{ gap: 12, marginBottom: 4 }}>
+          <View
+            style={{ gap: 12, marginBottom: 16, padding: 12, paddingBottom: 0 }}
+          >
             <View
               style={[
                 styles.hero,
@@ -165,8 +181,7 @@ function Pill({ text, sub }: { text: string; sub?: string }) {
 
 const styles = StyleSheet.create({
   list: {
-    padding: 12,
-    gap: 12,
+    paddingBottom: 24,
     maxWidth: 680,
     width: '100%',
     alignSelf: 'center',

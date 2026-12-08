@@ -38,6 +38,11 @@ export default function AccountScreen() {
         </Text>
       </View>
       <Button
+        title="Мои подписки"
+        variant="secondary"
+        onPress={() => router.push('/subscriptions')}
+      />
+      <Button
         title="Выйти"
         variant="secondary"
         onPress={() => void signOut()}

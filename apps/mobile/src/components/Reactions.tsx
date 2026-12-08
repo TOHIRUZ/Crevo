@@ -22,10 +22,18 @@ type Props = {
   onStats?: (stats: PostStats) => void;
   /** Нажатие на «комментарии»: в ленте открывает пост. */
   onComments?: () => void;
+  /** Экран просмотра: без рамки сверху и без счётчика комментариев (они ниже). */
+  bare?: boolean;
 };
 
 /** Лайк, дизлайк и число комментариев. У закрытого поста только счётчики. */
-export function Reactions({ post, stats: outer, onStats, onComments }: Props) {
+export function Reactions({
+  post,
+  stats: outer,
+  onStats,
+  onComments,
+  bare,
+}: Props) {
   const c = useColors();
   const [inner, setInner] = useState(post.stats);
   const stats = outer ?? inner;
@@ -68,7 +76,9 @@ export function Reactions({ post, stats: outer, onStats, onComments }: Props) {
         styles.pill,
         active
           ? { backgroundColor: active + '1a', borderColor: active + '44' }
-          : { borderColor: 'transparent' },
+          : bare
+            ? { borderColor: c.line, backgroundColor: c.surfaceAlt }
+            : { borderColor: 'transparent' },
         { opacity: post.locked ? 0.55 : pressed ? 0.6 : 1 },
       ]}
     >
@@ -78,7 +88,13 @@ export function Reactions({ post, stats: outer, onStats, onComments }: Props) {
   );
 
   return (
-    <View style={[styles.bar, { borderTopColor: c.line }]}>
+    <View
+      style={
+        bare
+          ? { flexDirection: 'row', gap: 6 }
+          : [styles.bar, { borderTopColor: c.line }]
+      }
+    >
       {pill(
         'like',
         stats.myReaction === 'like' ? 'thumbs-up' : 'thumbs-up-outline',
@@ -95,14 +111,15 @@ export function Reactions({ post, stats: outer, onStats, onComments }: Props) {
         () => void react('dislike'),
         'Не нравится',
       )}
-      {pill(
-        'comments',
-        'chatbubble-outline',
-        stats.comments,
-        null,
-        onComments,
-        'Комментарии',
-      )}
+      {!bare &&
+        pill(
+          'comments',
+          'chatbubble-outline',
+          stats.comments,
+          null,
+          onComments,
+          'Комментарии',
+        )}
     </View>
   );
 }

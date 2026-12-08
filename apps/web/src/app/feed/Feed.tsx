@@ -1,109 +1,72 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import type { PostView } from '@crevo/shared';
-import { api, creatorPath, errorText, type CreatorRef, type MySubscription } from '../../lib/api';
-import f from '../_auth/form.module.css';
-import { useMe } from '../_auth/useMe';
+import { creatorPath, errorText } from '../../lib/api';
 import { Avatar } from '../_site/Avatar';
-import { PostCard } from '../_site/PostCard';
-import p from '../_site/post.module.css';
+import { SubsIcon } from '../_watch/icons';
+import { Empty, LoadMore, SkeletonGrid } from '../_watch/Lists';
+import { useSession } from '../_watch/session';
+import { SignInPrompt } from '../_watch/SignInPrompt';
+import { usePaged } from '../_watch/usePaged';
+import { VideoCard } from '../_watch/VideoCard';
+import c from '../_watch/cards.module.css';
+import p from '../_watch/page.module.css';
 import s from './feed.module.css';
 
-type FeedItem = PostView & { creator: CreatorRef };
-type Page = { items: FeedItem[]; nextCursor: string | null };
-
-const entitled = (sub: MySubscription) => sub.status !== 'expired' && new Date(sub.currentPeriodEnd) > new Date();
-
-/** Лента подписчика: новые посты всех авторов, на которых он подписан. */
+/** Подписки: новые публикации авторов, на которых зритель подписан. */
 export function Feed() {
-  const { me, error: meError } = useMe('/feed');
-  const [items, setItems] = useState<FeedItem[] | null>(null);
-  const [subs, setSubs] = useState<MySubscription[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const { signedIn, session } = useSession();
+  const list = usePaged(signedIn ? '/me/feed' : null);
+  const subs = session?.subs ?? [];
 
-  useEffect(() => {
-    if (!me) return;
-    let cancelled = false;
-    Promise.all([api<Page>('/me/feed', { auth: true }), api<MySubscription[]>('/me/subscriptions', { auth: true })])
-      .then(([page, mine]) => {
-        if (cancelled) return;
-        setItems(page.items);
-        setCursor(page.nextCursor);
-        setSubs(mine.filter(entitled));
-      })
-      .catch((err: unknown) => !cancelled && setError(err));
-    return () => {
-      cancelled = true;
-    };
-  }, [me]);
-
-  async function more() {
-    if (!cursor) return;
-    setLoadingMore(true);
-    try {
-      const page = await api<Page>(`/me/feed?cursor=${encodeURIComponent(cursor)}`, { auth: true });
-      setItems((prev) => [...(prev ?? []), ...page.items]);
-      setCursor(page.nextCursor);
-    } catch (err) {
-      setError(err);
-    } finally {
-      setLoadingMore(false);
-    }
+  if (signedIn === false) {
+    return (
+      <div className={p.page}>
+        <SignInPrompt icon={<SubsIcon size={40} />} title="Новое от ваших авторов" text="Войдите, чтобы видеть свежие публикации авторов, на которых вы подписаны." />
+      </div>
+    );
   }
 
   return (
-    <main className={s.main}>
-      <div className={s.head}>
-        <h1 className={f.title}>Лента</h1>
-        <Link href="/account">Мои подписки и оплата</Link>
-      </div>
-
-      {meError || error ? (
-        <div className={f.error}>{errorText(meError ?? error)}</div>
-      ) : items === null ? (
-        <p className={f.muted}>Загрузка…</p>
-      ) : (
-        <>
-          {subs.length > 0 && (
-            <div className={s.subs}>
-              {subs.map((sub) => (
-                <Link key={sub.id} href={creatorPath(sub.creator.handle)} className={s.subItem}>
-                  <Avatar name={sub.creator.displayName} url={sub.creator.avatarUrl} size={56} />
-                  <span>{sub.creator.displayName}</span>
-                </Link>
-              ))}
-            </div>
-          )}
-          {items.length === 0 ? (
-            <div className={s.empty}>
-              <strong>{subs.length ? 'У ваших авторов пока нет публикаций' : 'Здесь появятся посты ваших авторов'}</strong>
-              <span>
-                {subs.length
-                  ? 'Как только они что-то опубликуют, пост появится здесь.'
-                  : 'Подпишитесь на автора на его странице crevo.uz/@имя, и его новые посты будут приходить сюда.'}
+    <div className={p.page}>
+      {subs.length > 0 && (
+        <div className={s.subs}>
+          {subs.map((sub) => (
+            <Link key={sub.id} href={creatorPath(sub.creator.handle)} className={s.subItem}>
+              <span className={s.ring}>
+                <Avatar name={sub.creator.displayName} url={sub.creator.avatarUrl} size={64} />
               </span>
-              <Link href="/" className={f.linkBtn} style={{ padding: '0 24px' }}>
-                На главную
-              </Link>
-            </div>
-          ) : (
-            <div className={p.list}>
-              {items.map((item) => (
-                <PostCard key={item.id} post={item} handle={item.creator.handle} creator={item.creator} />
-              ))}
-            </div>
-          )}
-          {cursor && (
-            <button type="button" className={s.more} onClick={() => void more()} disabled={loadingMore}>
-              {loadingMore ? 'Загрузка…' : 'Показать ещё'}
-            </button>
-          )}
-        </>
+              <span className={s.subName}>{sub.creator.displayName}</span>
+            </Link>
+          ))}
+        </div>
       )}
-    </main>
+      <div className={p.heading}>
+        <h1>Новое в подписках</h1>
+        <Link href="/account">Управлять подписками</Link>
+      </div>
+      {list.error ? (
+        <div className={p.error}>{errorText(list.error)}</div>
+      ) : list.items === null ? (
+        <SkeletonGrid className={c.grid} />
+      ) : list.items.length === 0 ? (
+        <Empty
+          icon={<SubsIcon size={40} />}
+          title={subs.length ? 'У ваших авторов пока нет публикаций' : 'Вы пока ни на кого не подписаны'}
+          action={{ href: '/browse', label: subs.length ? 'На главную' : 'Найти авторов' }}
+        >
+          {subs.length
+            ? 'Как только они что-то опубликуют, это появится здесь.'
+            : 'Откройте публикацию на главной и подпишитесь на автора: его новые видео и посты будут собираться здесь.'}
+        </Empty>
+      ) : (
+        <div className={c.grid}>
+          {list.items.map((post) => (
+            <VideoCard key={post.id} post={post} />
+          ))}
+        </div>
+      )}
+      {list.hasMore && <LoadMore onMore={() => void list.more()} loading={list.loading} />}
+    </div>
   );
 }

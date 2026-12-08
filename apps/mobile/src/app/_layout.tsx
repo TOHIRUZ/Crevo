@@ -47,6 +47,8 @@ function Routes() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="c/[handle]" options={{ title: '' }} />
         <Stack.Screen name="post/[id]" options={{ title: '' }} />
+        <Stack.Screen name="search" options={{ title: 'Поиск' }} />
+        <Stack.Screen name="library/[list]" options={{ title: '' }} />
         <Stack.Screen
           name="delete-account"
           options={{ title: 'Удаление аккаунта' }}

@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Tabs } from 'expo-router';
-import type { ColorValue } from 'react-native';
+import { router, Tabs } from 'expo-router';
+import { Pressable, type ColorValue } from 'react-native';
 import { useColors } from '../../lib/theme';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -24,11 +24,30 @@ export default function TabsLayout() {
     >
       <Tabs.Screen
         name="index"
-        options={{ title: 'Лента', tabBarIcon: icon('home-outline') }}
+        options={{
+          title: 'Главная',
+          tabBarIcon: icon('home-outline'),
+          headerTitle: 'Crevo',
+          headerTitleStyle: { fontWeight: '800', fontSize: 22 },
+          headerRight: () => (
+            <Pressable
+              onPress={() => router.push('/search')}
+              hitSlop={10}
+              style={{ paddingHorizontal: 16 }}
+              accessibilityLabel="Поиск"
+            >
+              <Ionicons name="search" size={22} color={c.text} />
+            </Pressable>
+          ),
+        }}
       />
       <Tabs.Screen
-        name="subscriptions"
-        options={{ title: 'Подписки', tabBarIcon: icon('people-outline') }}
+        name="feed"
+        options={{ title: 'Подписки', tabBarIcon: icon('albums-outline') }}
+      />
+      <Tabs.Screen
+        name="library"
+        options={{ title: 'Библиотека', tabBarIcon: icon('library-outline') }}
       />
       <Tabs.Screen
         name="account"
@@ -36,6 +55,11 @@ export default function TabsLayout() {
           title: 'Профиль',
           tabBarIcon: icon('person-circle-outline'),
         }}
+      />
+      {/* Список подписок открывается из профиля. */}
+      <Tabs.Screen
+        name="subscriptions"
+        options={{ title: 'Мои подписки', href: null }}
       />
     </Tabs>
   );

@@ -61,6 +61,10 @@ model User {
   /// Заявки на выплату, которые этот админ рассмотрел.
   reviewedPayouts Payout[] @relation("PayoutReviewer")
   tvLogins        TvLogin[]
+  reactions       PostReaction[]
+  comments        Comment[]
+  watchProgress   WatchProgress[]
+  watchLater      WatchLater[]
 }
 
 model CreatorProfile {
@@ -158,7 +162,11 @@ model Post {
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
-  media Media[]
+  media         Media[]
+  reactions     PostReaction[]
+  comments      Comment[]
+  watchProgress WatchProgress[]
+  watchLater    WatchLater[]
 
   @@index([creatorId, publishedAt])
 }
@@ -395,4 +403,73 @@ model TvLogin {
   createdAt      DateTime  @default(now())
 
   @@index([expiresAt])
+}
+
+enum ReactionValue {
+  like
+  dislike
+}
+
+/// Лайк или дизлайк поста. Один голос на пару (пост, пользователь): смена оценки обновляет строку.
+model PostReaction {
+  postId    String
+  post      Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  value     ReactionValue
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@id([postId, userId])
+  @@index([postId, value])
+  @@index([userId])
+}
+
+/// Комментарий к посту. Писать и читать может тот, кому открыт пост.
+model Comment {
+  id        String   @id @default(cuid())
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([postId, createdAt])
+  @@index([authorId])
+}
+
+/**
+ * Что пользователь открывал и где остановился. Одна запись на пару пользователь + пост:
+ * из неё строятся «История», «Продолжить просмотр» и счётчик просмотров (уникальные зрители).
+ */
+model WatchProgress {
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  postId      String
+  post        Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  /** Секунда видео, на которой остановился зритель. У постов без видео 0. */
+  positionSec Float    @default(0)
+  /** Длина видео по данным плеера; null у постов без видео. */
+  durationSec Float?
+  /** Досмотрел (до конца или почти): в «Продолжить просмотр» не попадает. */
+  completed   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@id([userId, postId])
+  @@index([userId, updatedAt])
+  @@index([postId])
+}
+
+/** Список «Смотреть позже». */
+model WatchLater {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, postId])
+  @@index([userId, createdAt])
 }

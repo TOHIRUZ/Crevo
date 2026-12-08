@@ -1,12 +1,18 @@
 import { Image } from 'expo-image';
 import type { MediaView, PostView } from '@crevo/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Focusable } from '../components/Focusable';
+import { Focusable, TvButton } from '../components/Focusable';
 import { Avatar, Loading, Message } from '../components/ui';
 import { api, ApiRequestError, errorText, type CreatorRef } from '../lib/api';
-import { audienceText, dateText, mediaSummary } from '../lib/format';
-import { useNav } from '../lib/nav';
+import {
+  audienceText,
+  dateText,
+  formatDuration,
+  mediaSummary,
+  resumeFrom,
+} from '../lib/format';
+import { useIsActive, useNav } from '../lib/nav';
 import { c, SAFE } from '../lib/theme';
 
 type FullPost = PostView & { creator?: CreatorRef };
@@ -20,11 +26,26 @@ export function PostScreen({ id }: { id: string }) {
   const [post, setPost] = useState<FullPost | null>(null);
   const [error, setError] = useState<unknown>(null);
 
+  const active = useIsActive();
+  const opened = useRef(false);
+
+  // Грузим при открытии и заново после плеера: позиция просмотра могла измениться.
   useEffect(() => {
+    if (!active) return;
     api<FullPost>(`/posts/${encodeURIComponent(id)}`)
-      .then(setPost)
+      .then((p) => {
+        setPost(p);
+        // Открытый пост попадает в историю (позицию видео не трогаем), как на сайте и в телефоне.
+        if (!opened.current && !p.locked) {
+          opened.current = true;
+          void api(`/posts/${encodeURIComponent(p.id)}/progress`, {
+            method: 'PUT',
+            body: { positionSec: p.stats?.myProgress?.positionSec ?? 0 },
+          }).catch(() => undefined);
+        }
+      })
       .catch(setError);
-  }, [id]);
+  }, [id, active]);
 
   if (error instanceof ApiRequestError && error.status === 404)
     return (
@@ -37,9 +58,22 @@ export function PostScreen({ id }: { id: string }) {
     return <Message title="Не удалось открыть пост" text={errorText(error)} />;
   if (!post) return <Loading />;
 
+  // Позицию «продолжить» API хранит для поста: это его первое видео.
+  const mainVideo = post.locked
+    ? undefined
+    : post.media.find((m) => m.kind === 'video' && m.status === 'ready');
+  const resumeAt = mainVideo ? resumeFrom(post) : 0;
+  const play = (m: MediaView, startAt = 0) =>
+    push({
+      name: 'player',
+      media: m,
+      title: post.title,
+      startAt,
+      progressPostId: m.id === mainVideo?.id ? post.id : undefined,
+    });
   const open = (m: MediaView) =>
     m.kind === 'video'
-      ? push({ name: 'player', media: m, title: post.title })
+      ? play(m, m.id === mainVideo?.id ? resumeAt : 0)
       : m.url && push({ name: 'photo', url: m.url });
 
   // Абзацы можно выбрать пультом: иначе длинный текст на ТВ не прокрутить.
@@ -97,6 +131,20 @@ export function PostScreen({ id }: { id: string }) {
         </View>
       ) : (
         <>
+          {mainVideo && resumeAt > 0 ? (
+            <View style={styles.resumeRow}>
+              <TvButton
+                title={`▶ Продолжить с ${formatDuration(resumeAt)}`}
+                onPress={() => play(mainVideo, resumeAt)}
+                autoFocus
+              />
+              <TvButton
+                title="Смотреть сначала"
+                variant="secondary"
+                onPress={() => play(mainVideo, 0)}
+              />
+            </View>
+          ) : null}
           {post.media.length > 0 && (
             <ScrollView
               horizontal
@@ -108,7 +156,7 @@ export function PostScreen({ id }: { id: string }) {
                 <MediaTile
                   key={m.id}
                   media={m}
-                  autoFocus={i === 0}
+                  autoFocus={i === 0 && resumeAt === 0}
                   onPress={() => open(m)}
                 />
               ))}
@@ -186,6 +234,7 @@ const styles = StyleSheet.create({
   paragraph: { padding: 8, marginHorizontal: -8, alignSelf: 'flex-start' },
   // Запас по краям, чтобы рамка фокуса и увеличение плитки не обрезались.
   media: { gap: 20, padding: 12 },
+  resumeRow: { flexDirection: 'row', gap: 16 },
   tile: {
     width: 400,
     aspectRatio: 16 / 9,

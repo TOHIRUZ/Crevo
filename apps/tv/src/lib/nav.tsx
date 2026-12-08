@@ -19,7 +19,15 @@ export type Route =
   | { name: 'home'; tab?: HomeTab }
   | { name: 'creator'; handle: string }
   | { name: 'post'; id: string }
-  | { name: 'player'; media: MediaView; title: string }
+  | {
+      name: 'player';
+      media: MediaView;
+      title: string;
+      /** С какой секунды начать (продолжить просмотр). */
+      startAt?: number;
+      /** Пост, для которого сохраняем позицию (только главное видео поста). */
+      progressPostId?: string;
+    }
   | { name: 'photo'; url: string };
 export type HomeTab = 'feed' | 'creators' | 'account';
 
@@ -95,6 +103,12 @@ export function NavProvider({ children }: { children: ReactNode }) {
     [stack, depth, push, back, reset],
   );
   return <NavContext.Provider value={value}>{children}</NavContext.Provider>;
+}
+
+/** Экран сейчас наверху стека (нижние экраны смонтированы, но скрыты). */
+export const ActiveContext = createContext(true);
+export function useIsActive() {
+  return useContext(ActiveContext);
 }
 
 export function useNav() {

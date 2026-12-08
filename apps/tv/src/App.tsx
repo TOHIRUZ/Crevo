@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { Loading } from './components/ui';
 import { AuthProvider, useAuth } from './lib/auth';
 import { IS_WEB } from './lib/config';
-import { NavProvider, useNav, type Route } from './lib/nav';
+import { ActiveContext, NavProvider, useNav, type Route } from './lib/nav';
 import { installSpatialNavigation } from './lib/spatial';
 import { c } from './lib/theme';
 import { CreatorScreen } from './screens/CreatorScreen';
@@ -55,7 +55,9 @@ function Screens() {
           key={i}
           style={[styles.screen, i < stack.length - 1 && styles.hidden]}
         >
-          <Screen route={r} />
+          <ActiveContext.Provider value={i === stack.length - 1}>
+            <Screen route={r} />
+          </ActiveContext.Provider>
         </View>
       ))}
     </>
@@ -71,7 +73,14 @@ function Screen({ route }: { route: Route }) {
     case 'post':
       return <PostScreen id={route.id} />;
     case 'player':
-      return <PlayerScreen media={route.media} title={route.title} />;
+      return (
+        <PlayerScreen
+          media={route.media}
+          title={route.title}
+          startAt={route.startAt}
+          progressPostId={route.progressPostId}
+        />
+      );
     case 'photo':
       return <PhotoScreen url={route.url} />;
   }

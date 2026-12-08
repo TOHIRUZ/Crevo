@@ -2,7 +2,12 @@ import { Image } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
 import type { PostView } from '@crevo/shared';
 import type { CreatorRef } from '../lib/api';
-import { dateText, mediaSummary } from '../lib/format';
+import {
+  dateText,
+  formatDuration,
+  mediaSummary,
+  watchedFraction,
+} from '../lib/format';
 import { c } from '../lib/theme';
 import { Focusable } from './Focusable';
 
@@ -29,6 +34,7 @@ export function PostTile({
       : first.posterUrl
     : null;
   const hasVideo = post.mediaCount.video > 0;
+  const watched = post.locked ? null : watchedFraction(post);
   return (
     <Focusable
       onPress={onPress}
@@ -56,6 +62,20 @@ export function PostTile({
         ) : hasVideo ? (
           <View style={styles.badge}>
             <Text style={styles.badgeText}>▶ Видео</Text>
+          </View>
+        ) : null}
+        {post.videoDurationSec ? (
+          <View style={styles.duration}>
+            <Text style={styles.badgeText}>
+              {formatDuration(post.videoDurationSec)}
+            </Text>
+          </View>
+        ) : null}
+        {watched != null ? (
+          <View style={styles.track}>
+            <View
+              style={[styles.bar, { width: `${Math.round(watched * 100)}%` }]}
+            />
           </View>
         ) : null}
       </View>
@@ -97,6 +117,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
+  duration: {
+    position: 'absolute',
+    right: 10,
+    bottom: 10,
+    backgroundColor: 'rgba(0,0,0,0.75)',
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  // Сколько уже просмотрено: красная полоска снизу обложки, как на видеоплатформах.
+  track: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 5,
+    backgroundColor: 'rgba(255,255,255,0.3)',
+  },
+  bar: { height: 5, backgroundColor: c.brand2 },
   badgeText: { color: '#fff', fontSize: 13, fontWeight: '600' },
   body: { padding: 12, gap: 4, minHeight: 78 },
   title: { color: c.text, fontSize: 17, fontWeight: '600', lineHeight: 22 },

@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Focusable, TvButton } from '../components/Focusable';
 import { PostTile, TILE_WIDTH } from '../components/PostTile';
@@ -7,7 +7,7 @@ import { Avatar, Loading, Logo, Message } from '../components/ui';
 import { api, errorText, type FeedItem, type MySubscription } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { isEntitled, subscriptionStatusText } from '../lib/format';
-import { useNav, type HomeTab } from '../lib/nav';
+import { useIsActive, useNav, type HomeTab } from '../lib/nav';
 import { c, SAFE } from '../lib/theme';
 import { usePaged } from '../lib/usePaged';
 
@@ -65,6 +65,27 @@ export function HomeScreen({ initialTab = 'feed' }: { initialTab?: HomeTab }) {
 function Feed() {
   const { push } = useNav();
   const feed = usePaged<FeedItem>('/me/feed');
+  const [resume, setResume] = useState<FeedItem[]>([]);
+  const active = useIsActive();
+  const wasActive = useRef(active);
+
+  const loadResume = () =>
+    api<{ items: FeedItem[] }>('/me/continue?limit=12')
+      .then((r) => setResume(r.items))
+      .catch(() => setResume([]));
+  useEffect(() => {
+    void loadResume();
+  }, []);
+  // Вернулись с поста или из плеера: обновляем «Продолжить просмотр» и полоски просмотра.
+  useEffect(() => {
+    if (active && !wasActive.current) {
+      void loadResume();
+      void feed.reload();
+    }
+    wasActive.current = active;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
+
   if (feed.items === null && !feed.error) return <Loading />;
   if (feed.error && !feed.items?.length)
     return (
@@ -72,7 +93,7 @@ function Feed() {
         <TvButton title="Обновить" onPress={feed.reload} />
       </Message>
     );
-  if (!feed.items?.length)
+  if (!feed.items?.length && !resume.length)
     return (
       <Message
         title="Лента пока пустая"
@@ -81,13 +102,36 @@ function Feed() {
     );
   return (
     <FlatList
-      data={feed.items}
+      data={feed.items ?? []}
       keyExtractor={(p) => p.id}
       numColumns={3}
       columnWrapperStyle={{ gap: 24 }}
       contentContainerStyle={styles.grid}
       onEndReached={feed.loadMore}
       onEndReachedThreshold={1}
+      ListHeaderComponent={
+        resume.length ? (
+          <View style={{ gap: 14 }}>
+            <Text style={styles.rowTitle}>Продолжить просмотр</Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginHorizontal: -12 }}
+              contentContainerStyle={{ gap: 24, padding: 12 }}
+            >
+              {resume.map((p) => (
+                <PostTile
+                  key={p.id}
+                  post={p}
+                  creator={p.creator}
+                  onPress={() => push({ name: 'post', id: p.id })}
+                />
+              ))}
+            </ScrollView>
+            <Text style={styles.rowTitle}>Лента</Text>
+          </View>
+        ) : undefined
+      }
       renderItem={({ item }) => (
         <PostTile
           post={item}
@@ -194,6 +238,7 @@ const styles = StyleSheet.create({
     paddingBottom: SAFE,
     gap: 24,
   },
+  rowTitle: { color: c.text, fontSize: 20, fontWeight: '700' },
   wrapRow: { flexDirection: 'row', flexWrap: 'wrap' },
   creator: {
     width: TILE_WIDTH,

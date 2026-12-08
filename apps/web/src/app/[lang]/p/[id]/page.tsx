@@ -1,18 +1,105 @@
-import { titled } from '../../../../lib/i18n-server';
+import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { translate } from '@crevo/shared';
+import { langFrom } from '../../../../lib/i18n-server';
+import {
+  absoluteUrl,
+  getPostSeo,
+  localizedPath,
+  pageMeta,
+  postImagePath,
+  snippet,
+  type SeoPost,
+} from '../../../../lib/seo';
 import { AppShell } from '../../_watch/AppShell';
+import { JsonLd } from '../../_site/JsonLd';
 import { Watch } from './Watch';
 
-export const generateMetadata = titled('Просмотр');
+type Props = { params: Promise<{ lang: string; id: string }> };
+
+/**
+ * Описание поста. Данные API получены как гость: у закрытого поста нет текста и
+ * файлов, поэтому в превью попадают только заголовок, тизер и обложка.
+ */
+function postDescription(lang: Parameters<typeof translate>[0], p: SeoPost) {
+  return (
+    snippet(p.teaser) ||
+    (!p.locked ? snippet(p.body) : '') ||
+    translate(lang, 'Пост автора {0} на Crevo.', p.creator.displayName)
+  );
+}
+
+const isVideo = (p: SeoPost) => p.mediaCount.video > 0;
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { id } = await params;
+  const lang = await langFrom(params);
+  const post = await getPostSeo(id);
+  if (!post) return { title: `${translate(lang, 'Просмотр')} · Crevo` };
+  return pageMeta({
+    lang,
+    path: `/p/${post.id}`,
+    title: `${post.title} — ${post.creator.displayName} · Crevo`,
+    description: postDescription(lang, post),
+    image: post.cover || post.creator.avatarUrl ? postImagePath(post.id) : null,
+    type: isVideo(post) ? 'video.other' : 'article',
+    publishedTime: post.publishedAt,
+  });
+}
+
+/** schema.org VideoObject или SocialMediaPosting; закрытый пост помечен как платный. */
+async function PostJsonLd({ params }: Props) {
+  const { id } = await params;
+  const lang = await langFrom(params);
+  const p = await getPostSeo(id);
+  if (!p) return null;
+  const url = absoluteUrl(localizedPath(`/p/${p.id}`, lang));
+  const author = {
+    '@type': 'Person',
+    name: p.creator.displayName,
+    url: absoluteUrl(`/@${p.creator.handle}`),
+  };
+  const image =
+    p.cover || p.creator.avatarUrl
+      ? absoluteUrl(postImagePath(p.id))
+      : undefined;
+  const common = {
+    '@context': 'https://schema.org',
+    url,
+    inLanguage: lang,
+    description: postDescription(lang, p),
+    isAccessibleForFree: !p.locked && p.priceTiyin == null,
+    author,
+  };
+  const data = isVideo(p)
+    ? {
+        ...common,
+        '@type': 'VideoObject',
+        name: p.title,
+        uploadDate: p.publishedAt,
+        thumbnailUrl: image ?? absoluteUrl('/og.jpg'),
+        ...(p.videoDurationSec
+          ? { duration: `PT${Math.round(p.videoDurationSec)}S` }
+          : {}),
+      }
+    : {
+        ...common,
+        '@type': 'SocialMediaPosting',
+        headline: p.title.slice(0, 110),
+        datePublished: p.publishedAt,
+        image,
+        mainEntityOfPage: url,
+      };
+  return <JsonLd data={data} />;
+}
 
 /** Страница просмотра поста: плеер, автор, оценки, описание, комментарии и «Следующее». */
-export default function WatchPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default function WatchPage({ params }: Props) {
   return (
     <AppShell>
+      <Suspense fallback={null}>
+        <PostJsonLd params={params} />
+      </Suspense>
       <Suspense fallback={null}>
         <Watch params={params} />
       </Suspense>

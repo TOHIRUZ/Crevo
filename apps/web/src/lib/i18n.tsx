@@ -53,8 +53,17 @@ export function useT(): Translate {
 
 export const LANG_COOKIE = 'crevo.lang';
 
-/** Сменить язык: запоминаем в cookie на год и перезагружаем страницу. */
+/**
+ * Сменить язык: запоминаем в cookie на год и перезагружаем страницу. С адреса с языком
+ * (/uz/@anna, такие ведут из поиска) уходим на тот же адрес без префикса, иначе префикс
+ * снова выбрал бы прежний язык.
+ */
 export function switchLang(lang: Lang) {
   document.cookie = `${LANG_COOKIE}=${lang}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
-  window.location.reload();
+  const { pathname, search, hash } = window.location;
+  const plain = pathname.replace(/^\/(ru|uz)(?=\/|$)/, '') || '/';
+  // Нужна полная перезагрузка: язык выбирает proxy при запросе страницы.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  if (plain !== pathname) window.location.href = `${plain}${search}${hash}`;
+  else window.location.reload();
 }

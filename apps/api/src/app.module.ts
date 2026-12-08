@@ -12,6 +12,7 @@ import { PaymentsModule } from './payments/payments.module.js';
 import { PayoutsModule } from './payouts/payouts.module.js';
 import { PostsModule } from './posts/posts.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { SeoModule } from './seo/seo.module.js';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
 
 @Module({
@@ -28,6 +29,7 @@ import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
     PostsModule,
     NotificationsModule,
     AnalyticsModule,
+    SeoModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: PrismaExceptionFilter }],
 })

@@ -6,7 +6,15 @@ WORKDIR /app
 COPY . .
 # Адрес API вшивается в клиентский код на этапе сборки
 ARG NEXT_PUBLIC_API_URL
-ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL NEXT_TELEMETRY_DISABLED=1
+# SEO: главный адрес сайта (по умолчанию https://crevo.uz) и коды подтверждения
+# Google Search Console / Яндекс Вебмастера (если подтверждать мета-тегом, а не DNS)
+ARG NEXT_PUBLIC_SITE_URL
+ARG GOOGLE_SITE_VERIFICATION
+ARG YANDEX_VERIFICATION
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL NEXT_TELEMETRY_DISABLED=1 \
+  NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
+  GOOGLE_SITE_VERIFICATION=$GOOGLE_SITE_VERIFICATION \
+  YANDEX_VERIFICATION=$YANDEX_VERIFICATION
 RUN pnpm install --frozen-lockfile --filter "@crevo/web..." \
   && pnpm --filter "@crevo/web..." run build
 ENV NODE_ENV=production

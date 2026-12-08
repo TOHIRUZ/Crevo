@@ -29,7 +29,7 @@ export function AuthShell({ sideTitle, sidePoints, children }: Props) {
             ))}
           </ul>
         </div>
-        <LangSwitch />
+        <LangSwitch onDark />
         <p className={s.sideFoot}>{t('© 2026 Crevo · Ташкент')}</p>
       </aside>
       <main className={s.main}>

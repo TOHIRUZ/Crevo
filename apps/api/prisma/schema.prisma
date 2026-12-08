@@ -57,6 +57,7 @@ model User {
   creatorProfile   CreatorProfile?
   subscriptions    Subscription[]
   promoRedemptions PromoRedemption[]
+  postPurchases    PostPurchase[]
   paymentMethods   PaymentMethod[]
   payments         Payment[]
   /// Заявки на выплату, которые этот админ рассмотрел.
@@ -181,6 +182,8 @@ model Post {
   /// Подписчикам разослали уведомление о посте (или решили не рассылать). Защита от повторной рассылки.
   notifiedAt   DateTime?
   /// Обложка: картинка, которую видят все, даже без доступа к посту. Не входит в media.
+  /// Цена разовой покупки поста в тийинах; null = не продаётся. Только для закрытых постов.
+  priceTiyin   Int?
   coverMediaId String?        @unique
   cover        Media?         @relation("PostCover", fields: [coverMediaId], references: [id], onDelete: SetNull)
   createdAt    DateTime       @default(now())
@@ -191,6 +194,8 @@ model Post {
   comments      Comment[]
   watchProgress WatchProgress[]
   watchLater    WatchLater[]
+  purchases     PostPurchase[]
+  payments      Payment[]
 
   @@index([creatorId, publishedAt])
   @@index([notifiedAt, publishedAt])
@@ -252,6 +257,8 @@ enum PaymentStatus {
 enum PaymentKind {
   initial // оформление подписки или смена тарифа
   renewal // ежемесячное продление
+  donation // разовая поддержка автора (только сайт)
+  post_purchase // покупка отдельного поста (только сайт)
 }
 
 /// Привязанная карта. Номер карты не храним: только токен провайдера и маску.
@@ -286,8 +293,14 @@ model Payment {
   subscriber        User             @relation(fields: [subscriberId], references: [id], onDelete: Cascade)
   creatorId         String
   creator           CreatorProfile   @relation(fields: [creatorId], references: [id], onDelete: Cascade)
-  tierId            String
-  tier              Tier             @relation(fields: [tierId], references: [id])
+  /// Тариф: для платежей за подписку; у доната и покупки поста null.
+  tierId            String?
+  tier              Tier?            @relation(fields: [tierId], references: [id])
+  /// Купленный пост (kind = post_purchase).
+  postId            String?
+  post              Post?            @relation(fields: [postId], references: [id], onDelete: SetNull)
+  /// Сообщение автору к донату.
+  message           String?
   /// Для первого платежа заполняется после успешной оплаты.
   subscriptionId    String?
   subscription      Subscription?    @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
@@ -627,4 +640,21 @@ model PromoRedemption {
   createdAt    DateTime  @default(now())
 
   @@id([promoCodeId, subscriberId])
+}
+
+// ---------- Покупка отдельных постов ----------
+
+/**
+ * Купленный пост: доступ навсегда, независимо от подписки.
+ */
+model PostPurchase {
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  paymentId String   @unique
+  createdAt DateTime @default(now())
+
+  @@id([postId, userId])
+  @@index([userId, createdAt])
 }

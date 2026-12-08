@@ -44,9 +44,14 @@ export class DownloadsService {
       throw notFound('Пост');
     }
     const sub = await this.posts.viewerSubscription(viewer, post.creatorId);
+    const bought = await this.posts.purchasedIds(viewer, [post.id]);
     const decision = canViewPost(
       viewer,
-      { ...post, minTierLevel: post.minTier?.level },
+      {
+        ...post,
+        minTierLevel: post.minTier?.level,
+        purchased: bought.has(post.id),
+      },
       sub,
       now,
     );
@@ -107,6 +112,7 @@ export class DownloadsService {
           await this.posts.viewerSubscription(viewer, p.creatorId),
         );
     }
+    const bought = await this.posts.purchasedIds(viewer, ids);
     return {
       items: ids.map((postId) => {
         const p = byId.get(postId);
@@ -120,7 +126,11 @@ export class DownloadsService {
         const until = offlineUntil(
           canViewPost(
             viewer,
-            { ...p, minTierLevel: p.minTier?.level },
+            {
+              ...p,
+              minTierLevel: p.minTier?.level,
+              purchased: bought.has(p.id),
+            },
             sub,
             now,
           ),

@@ -7,6 +7,7 @@ import { use, useCallback, useEffect, useRef, useState } from 'react';
 import type { PostView } from '@crevo/shared';
 import {
   api,
+  formatSum,
   ApiRequestError,
   creatorPath,
   errorText,
@@ -396,6 +397,14 @@ function Stage({ post }: { post: WatchItem }) {
           <Link href={action.href} className={s.cta}>
             {action.label}
           </Link>
+          {post.priceTiyin && (
+            <Link href={`/buy/${post.id}`} className={s.lockedLogin}>
+              {t(
+                'или купить только этот пост за {0}',
+                formatSum(post.priceTiyin),
+              )}
+            </Link>
+          )}
           {signedIn === false && (
             <Link
               href={`/login?next=${encodeURIComponent(`/p/${post.id}`)}`}

@@ -1,0 +1,50 @@
+import {
+  Body,
+  Controller,
+  Inject,
+  Param,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  type DonateInput,
+  type PurchasePostInput,
+  donateSchema,
+  purchasePostSchema,
+} from '@crevo/shared';
+import { AuthGuard } from '../auth/auth.guard.js';
+import { CurrentViewer } from '../auth/viewer.js';
+import { ZodPipe } from '../common/zod.pipe.js';
+import type { Viewer } from '../domain/access.js';
+import { SubscriptionsService } from './subscriptions.service.js';
+
+/**
+ * Разовые платежи на сайте: донат автору и покупка отдельного поста.
+ * Ответ как у оформления подписки: { payment, subscription: null }; pending клиент опрашивает GET /payments/:id.
+ * В приложении этих кнопок нет: Apple и Google требуют свой биллинг для цифровых покупок.
+ */
+@Controller()
+@UseGuards(AuthGuard)
+export class OneOffController {
+  constructor(
+    @Inject(SubscriptionsService) private readonly subs: SubscriptionsService,
+  ) {}
+
+  @Post('creators/:id/donate')
+  donate(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id') creatorId: string,
+    @Body(new ZodPipe(donateSchema)) body: DonateInput,
+  ) {
+    return this.subs.donate(viewer.userId, creatorId, body);
+  }
+
+  @Post('posts/:id/purchase')
+  purchase(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id') postId: string,
+    @Body(new ZodPipe(purchasePostSchema)) body: PurchasePostInput,
+  ) {
+    return this.subs.purchasePost(viewer, postId, body.paymentMethodId);
+  }
+}

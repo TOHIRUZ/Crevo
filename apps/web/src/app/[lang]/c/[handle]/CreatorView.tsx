@@ -207,6 +207,11 @@ export function CreatorView({
                 </button>
               )
             )}
+            {!isOwner && (
+              <Link href={`/donate/${creator.handle}`} className={s.btnGhost}>
+                {t('♥ Поддержать')}
+              </Link>
+            )}
           </div>
         </div>
       </div>

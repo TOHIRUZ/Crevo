@@ -7,6 +7,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   MAX_MEDIA_PER_POST,
+  MAX_ONE_OFF_TIYIN,
+  MIN_ONE_OFF_TIYIN,
   MEDIA_LIMITS,
   type MediaKind,
   type MediaView,
@@ -17,6 +19,7 @@ import {
 import { api, errorText, putFile } from '../../../../lib/api';
 import f from '../../_auth/form.module.css';
 import { useMe } from '../../_auth/useMe';
+import { parseSum } from '../earnings/status';
 import s from '../studio.module.css';
 
 type Tier = {
@@ -98,6 +101,9 @@ function Editor({
   const [visibility, setVisibility] = useState<PostVisibility>('subscribers');
   const [minTierId, setMinTierId] = useState('');
   const [schedule, setSchedule] = useState(false);
+  /** Продавать пост отдельно (разовая покупка на сайте). */
+  const [sell, setSell] = useState(false);
+  const [price, setPrice] = useState('');
   const [publishAt, setPublishAt] = useState('');
   const [wasDraft, setWasDraft] = useState(true);
   const [items, setItems] = useState<Item[]>([]);
@@ -160,6 +166,10 @@ function Editor({
         setBody(p.body ?? '');
         setVisibility(p.visibility);
         if (p.minTier) setMinTierId(p.minTier.id);
+        if (p.priceTiyin) {
+          setSell(true);
+          setPrice(String(p.priceTiyin / 100));
+        }
         setWasDraft(p.draft);
         if (new Date(p.publishedAt) > new Date()) {
           setSchedule(true);
@@ -324,6 +334,15 @@ function Editor({
     if (visibility === 'tier' && !minTierId)
       return setError(t('Выберите тариф.'));
     if (schedule && !publishAt) return setError(t('Укажите дату публикации.'));
+    const priceTiyin = visibility !== 'public' && sell ? parseSum(price) : null;
+    if (
+      visibility !== 'public' &&
+      sell &&
+      (!priceTiyin ||
+        priceTiyin < MIN_ONE_OFF_TIYIN ||
+        priceTiyin > MAX_ONE_OFF_TIYIN)
+    )
+      return setError(t('Цена поста: от 1 000 до 10 000 000 сум.'));
     if (schedule && !draft && new Date(publishAt) <= new Date())
       return setError(
         t('Время публикации уже прошло. Выберите время в будущем.'),
@@ -339,6 +358,7 @@ function Editor({
       minTierId: visibility === 'tier' ? minTierId : null,
       draft,
       mediaIds,
+      priceTiyin,
       coverMediaId:
         cover?.media && !cover.error && cover.media.status !== 'errored'
           ? cover.media.id
@@ -639,6 +659,35 @@ function Editor({
             'Без подписки виден только заголовок, превью и число фото и видео.',
           )}
         </span>
+        {visibility !== 'public' && (
+          <>
+            <label className={f.check}>
+              <input
+                type="checkbox"
+                checked={sell}
+                onChange={(e) => setSell(e.target.checked)}
+              />
+              {t('Продавать пост отдельно, без подписки')}
+            </label>
+            {sell && (
+              <input
+                className={f.input}
+                style={{ maxWidth: 280 }}
+                inputMode="numeric"
+                placeholder={t('Цена в сумах, например 15 000')}
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+              />
+            )}
+            {sell && (
+              <span className={f.hint}>
+                {t(
+                  'Купить можно только на сайте. Купивший видит пост навсегда, подписчики открывают его как обычно.',
+                )}
+              </span>
+            )}
+          </>
+        )}
       </section>
 
       <section className={s.section}>

@@ -431,7 +431,7 @@ export function Earnings() {
                 <tr>
                   <th>{t('Дата')}</th>
                   <th>{t('Подписчик')}</th>
-                  <th>{t('Тариф')}</th>
+                  <th>{t('За что')}</th>
                   <th className={e.num}>{t('Ваш доход')}</th>
                 </tr>
               </thead>
@@ -441,10 +441,15 @@ export function Earnings() {
                     <td>{shortDate(r.createdAt)}</td>
                     <td>{r.subscriberName ?? '—'}</td>
                     <td>
-                      {r.tierTitle ?? '—'}
+                      {r.kind === 'donation'
+                        ? t('♥ Донат')
+                        : r.kind === 'post_purchase'
+                          ? t('Покупка поста «{0}»', r.postTitle ?? '—')
+                          : (r.tierTitle ?? '—')}
                       {r.kind === 'renewal' && (
                         <div className={f.hint}>{t('продление')}</div>
                       )}
+                      {r.message && <div className={f.hint}>«{r.message}»</div>}
                     </td>
                     <td className={e.num}>
                       {formatSum(r.netTiyin)}

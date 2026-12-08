@@ -68,6 +68,9 @@ const errorTexts: Record<string, string> = {
   promo_used: 'Вы уже воспользовались этим промокодом.',
   promo_wrong_tier: 'Промокод действует на другой тариф этого автора.',
   promo_code_taken: 'Такой промокод у вас уже есть.',
+  cannot_donate_to_self: 'Нельзя поддержать самого себя.',
+  not_for_sale: 'Этот пост не продаётся.',
+  already_has_access: 'Пост уже открыт вам.',
   subscription_canceled_use_resume:
     'Подписка отменена, но ещё действует. Возобновите её в кабинете.',
   cannot_subscribe_to_self: 'Нельзя подписаться на собственную страницу.',

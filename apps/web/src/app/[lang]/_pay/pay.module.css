@@ -160,3 +160,17 @@
   cursor: pointer;
   text-decoration: underline;
 }
+
+/* Донат и покупка поста */
+.amounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 8px;
+}
+.cover {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 12px;
+  margin-bottom: 8px;
+}

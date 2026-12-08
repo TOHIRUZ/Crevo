@@ -7,6 +7,8 @@ import {
   type PostView,
   type UpdatePostInput,
   validatePostTierRule,
+  priceRule,
+  priceRuleError,
 } from '@crevo/shared';
 import { badRequest, notFound } from '../common/errors.js';
 import {
@@ -38,6 +40,7 @@ type PostRow = {
   visibility: 'public' | 'subscribers' | 'tier';
   minTier: { id: string; title: string; level: number } | null;
   publishedAt: Date;
+  priceTiyin?: number | null;
   /** Обложка: тот же тип файла, что и в media. */
   cover?: unknown;
 };
@@ -57,7 +60,11 @@ export async function toPostView<P extends PostRow>(
 ): Promise<PostView> {
   const access = canViewPost(
     viewer,
-    { ...post, minTierLevel: post.minTier?.level },
+    {
+      ...post,
+      minTierLevel: post.minTier?.level,
+      purchased: stats.purchased,
+    },
     sub,
     now,
   );
@@ -69,6 +76,7 @@ export async function toPostView<P extends PostRow>(
     visibility: post.visibility,
     minTier: post.minTier,
     publishedAt: post.publishedAt.toISOString(),
+    priceTiyin: post.priceTiyin ?? null,
     locked: !access.allowed,
     accessReason: access.reason,
     draft: post.draft,
@@ -96,6 +104,7 @@ const EMPTY_STATS: PostStats = {
   views: 0,
   myProgress: null,
   inWatchLater: false,
+  purchased: false,
 };
 
 /**
@@ -111,8 +120,8 @@ export async function loadPostStats(
     postIds.map((id) => [id, { ...EMPTY_STATS }]),
   );
   if (postIds.length === 0) return result;
-  const [reactions, comments, mine, views, progress, later] = await Promise.all(
-    [
+  const [reactions, comments, mine, views, progress, later, bought] =
+    await Promise.all([
       db.postReaction.groupBy({
         by: ['postId', 'value'],
         where: { postId: { in: postIds } },
@@ -151,8 +160,13 @@ export async function loadPostStats(
             select: { postId: true },
           })
         : [],
-    ],
-  );
+      viewer
+        ? db.postPurchase.findMany({
+            where: { postId: { in: postIds }, userId: viewer.userId },
+            select: { postId: true },
+          })
+        : [],
+    ]);
   for (const r of reactions) {
     const s = result.get(r.postId)!;
     if (r.value === 'like') s.likes = r._count._all;
@@ -163,6 +177,7 @@ export async function loadPostStats(
   for (const v of views) result.get(v.postId)!.views = v._count._all;
   for (const { postId, ...p } of progress) result.get(postId)!.myProgress = p;
   for (const l of later) result.get(l.postId)!.inWatchLater = true;
+  for (const b of bought) result.get(b.postId)!.purchased = true;
   return result;
 }
 
@@ -229,6 +244,14 @@ export class PostsService {
       minTierId: post.minTierId,
       ...input,
     };
+    if (
+      !priceRule({
+        visibility: merged.visibility,
+        priceTiyin:
+          input.priceTiyin === undefined ? post.priceTiyin : input.priceTiyin,
+      })
+    )
+      throw badRequest('validation_error', priceRuleError.message);
     if (!validatePostTierRule(merged)) {
       throw badRequest(
         'validation_error',
@@ -576,6 +599,16 @@ export class PostsService {
           })
         : [];
     return { items: await this.renderMany(viewer, [...same, ...others], now) };
+  }
+
+  /** Какие из постов зритель купил отдельно. */
+  async purchasedIds(viewer: Viewer | null, postIds: string[]) {
+    if (!viewer || postIds.length === 0) return new Set<string>();
+    const rows = await this.db.postPurchase.findMany({
+      where: { userId: viewer.userId, postId: { in: postIds } },
+      select: { postId: true },
+    });
+    return new Set(rows.map((r) => r.postId));
   }
 
   async viewerSubscription(

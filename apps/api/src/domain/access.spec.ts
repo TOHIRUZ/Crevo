@@ -94,6 +94,14 @@ describe('canViewPost', () => {
   it('с активной подпиской доступен', () => {
     expect(canViewPost(fan, post, sub(), now).allowed).toBe(true);
   });
+  it('купленный пост открыт без подписки, даже выше тарифа', () => {
+    const bought = { ...tierPost, purchased: true };
+    expect(canViewPost(fan, bought, null, now)).toEqual({
+      allowed: true,
+      reason: 'purchased',
+    });
+    expect(canViewPost(null, bought, null, now).allowed).toBe(false);
+  });
   it('с истёкшей подпиской недоступен', () => {
     expect(canViewPost(fan, post, sub({ status: 'expired' }), now).reason).toBe(
       'subscription_required',

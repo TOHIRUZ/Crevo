@@ -17,8 +17,13 @@ export const accessReasonSchema = z.enum([
   'login_required',
   'subscription_required',
   'higher_tier_required',
+  'purchased',
 ]);
 export type AccessReason = z.infer<typeof accessReasonSchema>;
+
+/** Разовые платежи (донат, покупка поста): от 1 000 до 10 000 000 сум. */
+export const MIN_ONE_OFF_TIYIN = 100_000;
+export const MAX_ONE_OFF_TIYIN = 1_000_000_000;
 
 /** Поля поста без значений по умолчанию: на них строится частичное изменение. */
 const postFieldsBase = z.object({
@@ -34,6 +39,16 @@ const postFieldsBase = z.object({
   minTierId: z.string().nullish(),
   /** Отложенная публикация. По умолчанию сразу. */
   publishedAt: z.coerce.date(),
+  /**
+   * Цена разовой покупки поста в тийинах (сайт, Payme/Click); null = не продаётся.
+   * Только у закрытых постов: купивший видит пост навсегда, без подписки.
+   */
+  priceTiyin: z
+    .number()
+    .int()
+    .min(MIN_ONE_OFF_TIYIN)
+    .max(MAX_ONE_OFF_TIYIN)
+    .nullable(),
   /** Обложка (загруженная картинка): видна всем, даже без доступа к посту. null убирает. */
   coverMediaId: z.string().nullable(),
 });
@@ -45,7 +60,18 @@ const postFields = postFieldsBase.extend({
   visibility: postVisibilitySchema.default('subscribers'),
   publishedAt: postFieldsBase.shape.publishedAt.optional(),
   coverMediaId: postFieldsBase.shape.coverMediaId.optional(),
+  priceTiyin: postFieldsBase.shape.priceTiyin.optional(),
 });
+
+/** Продавать можно только закрытый пост: открытый и так виден всем. */
+export const priceRule = (p: {
+  visibility?: PostVisibility;
+  priceTiyin?: number | null;
+}) => !p.priceTiyin || p.visibility !== 'public';
+export const priceRuleError = {
+  message: 'priceTiyin: открытый пост продавать нельзя',
+  path: ['priceTiyin'],
+};
 
 const tierRule = (p: {
   visibility: PostVisibility;
@@ -56,7 +82,9 @@ const tierRuleError = {
   path: ['minTierId'],
 };
 
-export const createPostSchema = postFields.refine(tierRule, tierRuleError);
+export const createPostSchema = postFields
+  .refine(tierRule, tierRuleError)
+  .refine(priceRule, priceRuleError);
 export type CreatePostInput = z.infer<typeof createPostSchema>;
 
 /**
@@ -94,6 +122,8 @@ export const postStatsSchema = z.object({
     .nullable(),
   /** Пост в списке «Смотреть позже» у зрителя. */
   inWatchLater: z.boolean(),
+  /** Зритель купил этот пост. */
+  purchased: z.boolean(),
 });
 export type PostStats = z.infer<typeof postStatsSchema>;
 
@@ -161,6 +191,8 @@ export const postViewSchema = z.object({
   mediaCount: z.object({ image: z.number(), video: z.number() }),
   /** Длина первого видео в секундах (видна и у закрытого поста, как на обложке). */
   videoDurationSec: z.number().nullable(),
+  /** Цена разовой покупки (только для сайта; приложение цены не показывает). */
+  priceTiyin: z.number().nullable(),
   /** Обложка от автора: приходит всем, и в закрытом посте тоже. */
   cover: mediaViewSchema.nullable(),
   stats: postStatsSchema,
@@ -204,3 +236,18 @@ export type CheckDownloadsInput = z.infer<typeof checkDownloadsSchema>;
 export type DownloadsCheck = {
   items: { postId: string; allowed: boolean; offlineUntil: string | null }[];
 };
+
+// Разовые платежи на сайте: донат автору и покупка поста. В приложении их нет (правила App Store).
+
+export const donateSchema = z.object({
+  paymentMethodId: z.string().min(1),
+  amountTiyin: z.number().int().min(MIN_ONE_OFF_TIYIN).max(MAX_ONE_OFF_TIYIN),
+  /** Сообщение автору, его видит только автор. */
+  message: z.string().trim().max(300).optional(),
+});
+export type DonateInput = z.infer<typeof donateSchema>;
+
+export const purchasePostSchema = z.object({
+  paymentMethodId: z.string().min(1),
+});
+export type PurchasePostInput = z.infer<typeof purchasePostSchema>;

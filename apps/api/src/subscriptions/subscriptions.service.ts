@@ -1,6 +1,6 @@
 // Жизненный цикл подписки: оформление, смена тарифа, отмена, возобновление, продление, сверка платежей.
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import type { CardProvider, CheckoutQuote } from '@crevo/shared';
+import type { CardProvider, CheckoutQuote, DonateInput } from '@crevo/shared';
 import { recordSubscriptionEvents } from '../analytics/subscription-events.js';
 import { ApiError, badRequest, conflict, notFound } from '../common/errors.js';
 import {
@@ -13,7 +13,9 @@ import {
 import {
   DAY_MS,
   PAST_DUE_GRACE_DAYS,
+  canViewPost,
   isSubscriptionEntitled,
+  type Viewer,
 } from '../domain/access.js';
 import { addMonth, nextPeriod } from '../domain/billing.js';
 import type { Payment } from '../generated/prisma/client.js';
@@ -157,6 +159,136 @@ export class SubscriptionsService {
       );
     const settled = await this.settle(payment.id, outcome, now);
 
+    if (settled.payment.status === 'failed')
+      throw new ApiError(
+        HttpStatus.PAYMENT_REQUIRED,
+        'payment_failed',
+        settled.payment.error ?? 'payment_failed',
+      );
+    return settled;
+  }
+
+  // ---------- Разовые платежи (только сайт) ----------
+
+  /** Донат автору: разовое списание с привязанной карты, автор получает долю как с подписки. */
+  async donate(
+    subscriberId: string,
+    creatorId: string,
+    input: DonateInput,
+    now = new Date(),
+  ) {
+    const creator = await this.db.creatorProfile.findUnique({
+      where: { id: creatorId },
+    });
+    if (!creator || creator.deletedAt) throw notFound('Автор');
+    if (creator.userId === subscriberId)
+      throw badRequest('cannot_donate_to_self');
+    const method = await this.methods.usable(
+      subscriberId,
+      input.paymentMethodId,
+    );
+    const payment = await this.db.payment.create({
+      data: {
+        subscriberId,
+        creatorId,
+        paymentMethodId: method.id,
+        provider: method.provider,
+        kind: 'donation',
+        amountTiyin: input.amountTiyin,
+        message: input.message || null,
+        createdAt: now,
+      },
+    });
+    return this.chargeOnce(
+      payment,
+      method,
+      creator.displayName,
+      'поддержка автора',
+      now,
+    );
+  }
+
+  /** Покупка отдельного закрытого поста: доступ навсегда, без подписки. */
+  async purchasePost(
+    viewer: Viewer,
+    postId: string,
+    paymentMethodId: string,
+    now = new Date(),
+  ) {
+    const post = await this.db.post.findUnique({
+      where: { id: postId },
+      include: {
+        creator: true,
+        minTier: { select: { level: true } },
+      },
+    });
+    if (!post || post.creator.deletedAt || post.draft || post.publishedAt > now)
+      throw notFound('Пост');
+    if (!post.priceTiyin || post.visibility === 'public')
+      throw badRequest('not_for_sale');
+    const [sub, bought] = await Promise.all([
+      this.db.subscription.findUnique({
+        where: {
+          subscriberId_creatorId: {
+            subscriberId: viewer.userId,
+            creatorId: post.creatorId,
+          },
+        },
+        include: { tier: { select: { level: true } } },
+      }),
+      this.db.postPurchase.findUnique({
+        where: { postId_userId: { postId, userId: viewer.userId } },
+      }),
+    ]);
+    const access = canViewPost(
+      viewer,
+      {
+        ...post,
+        minTierLevel: post.minTier?.level,
+        purchased: Boolean(bought),
+      },
+      sub ? { ...sub, tierLevel: sub.tier.level } : null,
+      now,
+    );
+    if (access.allowed) throw conflict('already_has_access');
+    const inFlight = await this.db.payment.count({
+      where: { subscriberId: viewer.userId, postId, status: 'pending' },
+    });
+    if (inFlight > 0) throw conflict('payment_in_progress');
+
+    const method = await this.methods.usable(viewer.userId, paymentMethodId);
+    const payment = await this.db.payment.create({
+      data: {
+        subscriberId: viewer.userId,
+        creatorId: post.creatorId,
+        postId,
+        paymentMethodId: method.id,
+        provider: method.provider,
+        kind: 'post_purchase',
+        amountTiyin: post.priceTiyin,
+        createdAt: now,
+      },
+    });
+    return this.chargeOnce(
+      payment,
+      method,
+      post.creator.displayName,
+      `пост «${post.title.slice(0, 60)}»`,
+      now,
+    );
+  }
+
+  private async chargeOnce(
+    payment: Payment,
+    method: { provider: string; token: string },
+    creatorName: string,
+    what: string,
+    now: Date,
+  ) {
+    const outcome = await this.gateways
+      .get(method.provider as CardProvider)
+      .charge(this.chargeRequest(payment, method.token, creatorName, '', what));
+    const settled = await this.settle(payment.id, outcome, now);
     if (settled.payment.status === 'failed')
       throw new ApiError(
         HttpStatus.PAYMENT_REQUIRED,
@@ -476,8 +608,29 @@ export class SubscriptionsService {
       if (payment.status === 'succeeded')
         await this.payouts.recordEarning(tx, payment, now);
 
+      // Купленный пост открывается навсегда.
+      if (
+        payment.kind === 'post_purchase' &&
+        payment.status === 'succeeded' &&
+        payment.postId
+      )
+        await tx.postPurchase.createMany({
+          data: [
+            {
+              postId: payment.postId,
+              userId: payment.subscriberId,
+              paymentId: payment.id,
+            },
+          ],
+          skipDuplicates: true,
+        });
+
       let subscriptionId = current?.id ?? null;
-      if (payment.kind === 'initial' && payment.status === 'succeeded') {
+      if (
+        payment.kind === 'initial' &&
+        payment.status === 'succeeded' &&
+        payment.tierId
+      ) {
         const data = {
           tierId: payment.tierId,
           status: 'active' as const,
@@ -570,17 +723,22 @@ export class SubscriptionsService {
     });
   }
 
+  /** Текст чека: tierTitle для подписки, иначе what («поддержка автора», «пост …»). */
   private chargeRequest(
     payment: Payment,
     token: string,
     creatorName: string,
     tierTitle: string,
+    what?: string,
   ): ChargeRequest {
+    const sum = formatSum(payment.amountTiyin);
     return {
       paymentId: payment.id,
       amountTiyin: payment.amountTiyin,
       token,
-      description: `Crevo: подписка на ${creatorName}, тариф «${tierTitle}», ${formatSum(payment.amountTiyin)}`,
+      description: what
+        ? `Crevo: ${what}, ${creatorName}, ${sum}`
+        : `Crevo: подписка на ${creatorName}, тариф «${tierTitle}», ${sum}`,
       createdAt: payment.createdAt,
     };
   }

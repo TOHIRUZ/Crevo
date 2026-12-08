@@ -298,9 +298,14 @@ export class EngagementService {
       throw notFound('Пост');
     }
     const sub = await this.posts.viewerSubscription(viewer, post.creatorId);
+    const bought = await this.posts.purchasedIds(viewer, [post.id]);
     const access = canViewPost(
       viewer,
-      { ...post, minTierLevel: post.minTier?.level },
+      {
+        ...post,
+        minTierLevel: post.minTier?.level,
+        purchased: bought.has(post.id),
+      },
       sub,
       now,
     );

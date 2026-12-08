@@ -29,6 +29,8 @@ export interface PostForAccess {
   visibility: PostVisibility;
   /** Уровень минимального тарифа, для visibility = tier. */
   minTierLevel?: number | null;
+  /** Зритель купил этот пост отдельно: доступ навсегда, без подписки. */
+  purchased?: boolean;
 }
 
 export interface AccessDecision {
@@ -65,6 +67,7 @@ export function canViewPost(
   if (viewer.creatorProfileId && viewer.creatorProfileId === post.creatorId) {
     return { allowed: true, reason: 'owner' };
   }
+  if (post.purchased) return { allowed: true, reason: 'purchased' };
   if (!subscription || !isSubscriptionEntitled(subscription, now)) {
     return { allowed: false, reason: 'subscription_required' };
   }

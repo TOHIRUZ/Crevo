@@ -166,8 +166,12 @@ export type SitemapData = {
 
 export async function getSitemapData() {
   'use cache';
-  cacheLife('hours');
-  return getJson<SitemapData>('/seo/sitemap');
+  const data = await getJson<SitemapData>('/seo/sitemap');
+  // API недоступно (например, обновляется одновременно с сайтом): пустой список
+  // не держим час, а пробуем снова через минуту.
+  if (data) cacheLife('hours');
+  else cacheLife('minutes');
+  return data;
 }
 
 /** Ручка страницы из сегмента: может прийти в URL-кодировке и с @ в начале. */

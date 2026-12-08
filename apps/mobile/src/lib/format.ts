@@ -1,9 +1,10 @@
+import { t, intlLocale } from './i18n';
 import type { PostView } from '@crevo/shared';
 
 export function dateText(iso: string) {
   const d = new Date(iso);
   const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString('ru-RU', {
+  return d.toLocaleDateString(intlLocale(), {
     day: 'numeric',
     month: 'long',
     ...(sameYear ? {} : { year: 'numeric' }),
@@ -12,16 +13,16 @@ export function dateText(iso: string) {
 
 export function mediaSummary(c: PostView['mediaCount']) {
   const parts: string[] = [];
-  if (c.image) parts.push(`${c.image} фото`);
-  if (c.video) parts.push(`${c.video} видео`);
+  if (c.image) parts.push(t('{0} фото', c.image));
+  if (c.video) parts.push(t('{0} видео', c.video));
   return parts.join(', ');
 }
 
 export function audienceText(post: PostView) {
-  if (post.visibility === 'public') return 'Открыт всем';
+  if (post.visibility === 'public') return t('Открыт всем');
   if (post.visibility === 'tier')
-    return `Тариф «${post.minTier?.title ?? ''}» и выше`;
-  return 'Для подписчиков';
+    return t('Тариф «{0}» и выше', post.minTier?.title ?? '');
+  return t('Для подписчиков');
 }
 
 /** Подписка даёт доступ: не истекла и период не закончился. */
@@ -40,14 +41,14 @@ export function subscriptionStatusText(sub: {
   switch (sub.status) {
     case 'active':
       return sub.cancelAtPeriodEnd
-        ? `Действует до ${until}, не продлится`
-        : `Активна, продлится ${until}`;
+        ? t('Действует до {0}, не продлится', until)
+        : t('Активна, продлится {0}', until);
     case 'past_due':
-      return 'Не удалось списать оплату, доступ пока открыт';
+      return t('Не удалось списать оплату, доступ пока открыт');
     case 'canceled':
-      return `Отменена, доступ до ${until}`;
+      return t('Отменена, доступ до {0}', until);
     default:
-      return 'Закончилась';
+      return t('Закончилась');
   }
 }
 
@@ -70,35 +71,35 @@ export function formatDuration(sec: number | null | undefined) {
 }
 
 export function viewsText(n: number) {
-  if (n === 0) return 'Нет просмотров';
+  if (n === 0) return t('Нет просмотров');
   if (n >= 1000) {
     const v = n >= 1_000_000 ? n / 1_000_000 : n / 1000;
     const r = (v >= 10 ? Math.round(v) : Math.round(v * 10) / 10)
       .toString()
       .replace('.', ',');
-    return `${r} ${n >= 1_000_000 ? 'млн' : 'тыс.'} просмотров`;
+    return t('{0} {1} просмотров', r, n >= 1_000_000 ? 'млн' : 'тыс.');
   }
-  return `${n} ${plural(n, 'просмотр', 'просмотра', 'просмотров')}`;
+  return `${n} ${plural(n, t('просмотр'), t('просмотра'), t('просмотров'))}`;
 }
 
 /** «5 минут назад», «3 дня назад». */
 export function timeAgo(iso: string, now = Date.now()) {
   const sec = Math.max(0, (now - new Date(iso).getTime()) / 1000);
   const steps: [number, [string, string, string]][] = [
-    [60, ['секунду', 'секунды', 'секунд']],
-    [60, ['минуту', 'минуты', 'минут']],
-    [24, ['час', 'часа', 'часов']],
-    [7, ['день', 'дня', 'дней']],
-    [4.345, ['неделю', 'недели', 'недель']],
-    [12, ['месяц', 'месяца', 'месяцев']],
-    [Infinity, ['год', 'года', 'лет']],
+    [60, [t('секунду'), t('секунды'), t('секунд')]],
+    [60, [t('минуту'), t('минуты'), t('минут')]],
+    [24, [t('час'), t('часа'), t('часов')]],
+    [7, [t('день'), t('дня'), t('дней')]],
+    [4.345, [t('неделю'), t('недели'), t('недель')]],
+    [12, [t('месяц'), t('месяца'), t('месяцев')]],
+    [Infinity, [t('год'), t('года'), t('лет')]],
   ];
   let v = sec;
   for (const [size, words] of steps) {
     if (v < size) {
-      if (words[0] === 'секунду') return 'только что';
+      if (words[0] === 'секунду') return t('только что');
       const n = Math.max(1, Math.floor(v));
-      return `${n} ${plural(n, ...words)} назад`;
+      return t('{0} {1} назад', n, plural(n, ...words));
     }
     v /= size;
   }

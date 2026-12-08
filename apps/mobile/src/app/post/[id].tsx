@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -63,13 +64,15 @@ export default function PostScreen() {
   if (error instanceof ApiRequestError && error.status === 404) {
     return (
       <Message
-        title="Пост не найден"
-        text="Его удалили или ещё не опубликовали."
+        title={t('Пост не найден')}
+        text={t('Его удалили или ещё не опубликовали.')}
       />
     );
   }
   if (error)
-    return <Message title="Не удалось открыть пост" text={errorText(error)} />;
+    return (
+      <Message title={t('Не удалось открыть пост')} text={errorText(error)} />
+    );
   if (!post) return <Loading />;
   return <Watch key={post.id} post={post} />;
 }
@@ -133,7 +136,7 @@ function Watch({ post }: { post: FeedItem }) {
             />
             {startAt > 0 && (
               <Text style={[styles.resume, { color: c.muted }]}>
-                Продолжаем с {formatDuration(startAt)}
+                {t('Продолжаем с {0}', formatDuration(startAt))}
               </Text>
             )}
           </View>
@@ -173,7 +176,7 @@ function Watch({ post }: { post: FeedItem }) {
             <Reactions post={post} stats={stats} onStats={setStats} bare />
             <Chip
               icon={later.saved ? 'time' : 'time-outline'}
-              label={later.saved ? 'Сохранено' : 'Смотреть позже'}
+              label={later.saved ? t('Сохранено') : t('Смотреть позже')}
               active={later.saved}
               onPress={() => void later.toggle()}
             />
@@ -188,19 +191,19 @@ function Watch({ post }: { post: FeedItem }) {
                 }
                 label={
                   downloaded
-                    ? 'Скачано'
+                    ? t('Скачано')
                     : downloading !== undefined
                       ? `${Math.round(downloading * 100)}%`
-                      : 'Скачать'
+                      : t('Скачать')
                 }
                 active={downloaded}
                 onPress={() => {
                   if (downloading !== undefined) return;
                   if (downloaded) {
-                    Alert.alert('Удалить с телефона?', post.title, [
-                      { text: 'Отмена', style: 'cancel' },
+                    Alert.alert(t('Удалить с телефона?'), post.title, [
+                      { text: t('Отмена'), style: 'cancel' },
                       {
-                        text: 'Удалить',
+                        text: t('Удалить'),
                         style: 'destructive',
                         onPress: () => void downloads.remove(post.id),
                       },
@@ -210,14 +213,14 @@ function Watch({ post }: { post: FeedItem }) {
                   downloads
                     .download(post)
                     .catch((err: unknown) =>
-                      Alert.alert('Не удалось скачать', errorText(err)),
+                      Alert.alert(t('Не удалось скачать'), errorText(err)),
                     );
                 }}
               />
             )}
             <Chip
               icon="share-outline"
-              label="Поделиться"
+              label={t('Поделиться')}
               onPress={() =>
                 void Share.share({
                   message: `${post.title}\n${WEB_URL}/p/${post.id}`,
@@ -256,7 +259,9 @@ function Watch({ post }: { post: FeedItem }) {
 
         {related.length > 0 && (
           <View style={{ marginTop: 12 }}>
-            <Text style={[styles.next, { color: c.text }]}>Следующее</Text>
+            <Text style={[styles.next, { color: c.text }]}>
+              {t('Следующее')}
+            </Text>
             {related.map((r) => (
               <VideoCard key={r.id} post={r} layout="row" />
             ))}

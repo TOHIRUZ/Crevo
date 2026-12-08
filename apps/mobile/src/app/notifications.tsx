@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import type { NotificationSettings } from '@crevo/shared';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -82,8 +83,8 @@ export default function NotificationsScreen() {
     >
       {error ? <ErrorBox text={errorText(error)} /> : null}
       <Row
-        title="Новые посты"
-        text="Пуш, когда автор, на которого вы подписаны, публикует пост."
+        title={t('Новые посты')}
+        text={t('Пуш, когда автор, на которого вы подписаны, публикует пост.')}
         value={on}
         onChange={(v) => void togglePush(v)}
       />
@@ -93,21 +94,22 @@ export default function NotificationsScreen() {
           style={[styles.note, { backgroundColor: c.dangerBg }]}
         >
           <Text style={{ color: c.text, fontSize: 14, lineHeight: 20 }}>
-            Уведомления запрещены в настройках телефона. Нажмите, чтобы открыть
-            настройки и разрешить их для Crevo.
+            {t(
+              'Уведомления запрещены в настройках телефона. Нажмите, чтобы открыть настройки и разрешить их для Crevo.',
+            )}
           </Text>
         </Pressable>
       ) : null}
       {permission === 'unsupported' ? (
         <Text style={{ color: c.muted, fontSize: 13 }}>
-          На этом устройстве пуши не приходят (симулятор или браузер).
+          {t('На этом устройстве пуши не приходят (симулятор или браузер).')}
         </Text>
       ) : null}
 
-      <Text style={[styles.section, { color: c.muted }]}>АВТОРЫ</Text>
+      <Text style={[styles.section, { color: c.muted }]}>{t('АВТОРЫ')}</Text>
       {settings.creators.length === 0 ? (
         <Text style={{ color: c.muted, fontSize: 15 }}>
-          Здесь появятся авторы, на которых вы подписаны.
+          {t('Здесь появятся авторы, на которых вы подписаны.')}
         </Text>
       ) : (
         settings.creators.map((cr) => (
@@ -130,7 +132,7 @@ export default function NotificationsScreen() {
               disabled={!on}
               onValueChange={(v) => void toggleCreator(cr.creatorId, v)}
               trackColor={{ true: c.brand }}
-              accessibilityLabel={`Уведомления от ${cr.displayName}`}
+              accessibilityLabel={t('Уведомления от {0}', cr.displayName)}
             />
           </View>
         ))

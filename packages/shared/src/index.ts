@@ -7,3 +7,4 @@ export * from './media.js';
 export * from './payment.js';
 export * from './payout.js';
 export * from './notification.js';
+export * from './i18n.js';

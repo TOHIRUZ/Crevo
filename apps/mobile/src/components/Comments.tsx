@@ -1,3 +1,4 @@
+import { t, intlLocale } from '../lib/i18n';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -19,7 +20,7 @@ import { api, errorText, type Page } from '../lib/api';
 import { useColors } from '../lib/theme';
 
 const timeText = (iso: string) =>
-  new Date(iso).toLocaleString('ru-RU', {
+  new Date(iso).toLocaleString(intlLocale(), {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
@@ -40,9 +41,9 @@ type ReplyTarget = { parentId: string; name: string };
 const pluralReplies = (n: number) => {
   const m10 = n % 10;
   const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return 'ответ';
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'ответа';
-  return 'ответов';
+  if (m10 === 1 && m100 !== 11) return t('ответ');
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return t('ответа');
+  return t('ответов');
 };
 
 /**
@@ -94,7 +95,7 @@ export function Comments({ postId, onCountChange }: Props) {
         },
       }));
     } catch (err) {
-      Alert.alert('Не удалось загрузить ответы', errorText(err));
+      Alert.alert(t('Не удалось загрузить ответы'), errorText(err));
     }
   }
 
@@ -123,7 +124,7 @@ export function Comments({ postId, onCountChange }: Props) {
         likedByMe: item.likedByMe,
         likes: item.likes,
       }));
-      Alert.alert('Не получилось', errorText(err));
+      Alert.alert(t('Не получилось'), errorText(err));
     }
   }
 
@@ -179,17 +180,17 @@ export function Comments({ postId, onCountChange }: Props) {
       setDraft('');
       setReplyTo(null);
     } catch (err) {
-      Alert.alert('Комментарий не отправлен', errorText(err));
+      Alert.alert(t('Комментарий не отправлен'), errorText(err));
     } finally {
       setSending(false);
     }
   }
 
   function remove(comment: CommentView) {
-    Alert.alert('Удалить комментарий?', comment.body.slice(0, 120), [
-      { text: 'Отмена', style: 'cancel' },
+    Alert.alert(t('Удалить комментарий?'), comment.body.slice(0, 120), [
+      { text: t('Отмена'), style: 'cancel' },
       {
-        text: 'Удалить',
+        text: t('Удалить'),
         style: 'destructive',
         onPress: async () => {
           try {
@@ -218,7 +219,7 @@ export function Comments({ postId, onCountChange }: Props) {
               onCountChange(-(1 + comment.replyCount));
             }
           } catch (err) {
-            Alert.alert('Не удалось удалить', errorText(err));
+            Alert.alert(t('Не удалось удалить'), errorText(err));
           }
         },
       },
@@ -227,14 +228,16 @@ export function Comments({ postId, onCountChange }: Props) {
 
   return (
     <View style={styles.wrap}>
-      <Text style={[styles.heading, { color: c.text }]}>Комментарии</Text>
+      <Text style={[styles.heading, { color: c.text }]}>
+        {t('Комментарии')}
+      </Text>
       {error ? (
         <Text style={{ color: c.danger }}>{error}</Text>
       ) : items === null ? (
         <ActivityIndicator color={c.brand} />
       ) : items.length === 0 ? (
         <Text style={{ color: c.muted, fontSize: 15 }}>
-          Пока нет комментариев. Напишите первым!
+          {t('Пока нет комментариев. Напишите первым!')}
         </Text>
       ) : (
         items.map((item) => {
@@ -278,7 +281,7 @@ export function Comments({ postId, onCountChange }: Props) {
                       hitSlop={6}
                     >
                       <Text style={{ color: c.brand, fontWeight: '600' }}>
-                        Показать ещё ответы
+                        {t('Показать ещё ответы')}
                       </Text>
                     </Pressable>
                   )}
@@ -291,14 +294,14 @@ export function Comments({ postId, onCountChange }: Props) {
       {cursor && (
         <Pressable onPress={() => void load(cursor)} hitSlop={6}>
           <Text style={{ color: c.brand, fontWeight: '600' }}>
-            Показать ещё
+            {t('Показать ещё')}
           </Text>
         </Pressable>
       )}
       {replyTo && (
         <View style={[styles.replyBar, { backgroundColor: c.surfaceAlt }]}>
           <Text style={{ color: c.muted, flex: 1 }} numberOfLines={1}>
-            Ответ для {replyTo.name}
+            {t('Ответ для {0}', replyTo.name)}
           </Text>
           <Pressable
             onPress={() => {
@@ -306,7 +309,7 @@ export function Comments({ postId, onCountChange }: Props) {
               setDraft('');
             }}
             hitSlop={8}
-            accessibilityLabel="Отменить ответ"
+            accessibilityLabel={t('Отменить ответ')}
           >
             <Ionicons name="close" size={18} color={c.muted} />
           </Pressable>
@@ -317,7 +320,9 @@ export function Comments({ postId, onCountChange }: Props) {
           ref={input}
           value={draft}
           onChangeText={setDraft}
-          placeholder={replyTo ? 'Написать ответ…' : 'Написать комментарий…'}
+          placeholder={
+            replyTo ? t('Написать ответ…') : t('Написать комментарий…')
+          }
           placeholderTextColor={c.muted}
           multiline
           maxLength={MAX_COMMENT_LENGTH}
@@ -334,7 +339,7 @@ export function Comments({ postId, onCountChange }: Props) {
           onPress={() => void send()}
           disabled={!draft.trim() || sending}
           accessibilityRole="button"
-          accessibilityLabel="Отправить"
+          accessibilityLabel={t('Отправить')}
           style={[
             styles.send,
             {
@@ -379,7 +384,7 @@ function CommentRow({
         </Text>
         {item.author.isPostAuthor && (
           <View style={[styles.tag, { backgroundColor: c.brand }]}>
-            <Text style={styles.tagText}>автор</Text>
+            <Text style={styles.tagText}>{t('автор')}</Text>
           </View>
         )}
         <Text style={{ color: c.muted, fontSize: 12 }}>
@@ -389,7 +394,7 @@ function CommentRow({
           <Pressable
             onPress={onDelete}
             hitSlop={8}
-            accessibilityLabel="Удалить комментарий"
+            accessibilityLabel={t('Удалить комментарий')}
             style={{ marginLeft: 'auto' }}
           >
             <Ionicons name="trash-outline" size={16} color={c.muted} />
@@ -406,7 +411,7 @@ function CommentRow({
           style={styles.tool}
           accessibilityRole="button"
           accessibilityState={{ selected: item.likedByMe }}
-          accessibilityLabel={`Нравится: ${item.likes}`}
+          accessibilityLabel={t('Нравится: {0}', item.likes)}
         >
           <Ionicons
             name={item.likedByMe ? 'thumbs-up' : 'thumbs-up-outline'}
@@ -419,12 +424,12 @@ function CommentRow({
         </Pressable>
         {item.likedByPostAuthor && (
           <Text style={{ color: c.brand2, fontSize: 12, fontWeight: '700' }}>
-            ♥ автору
+            {t('♥ автору')}
           </Text>
         )}
         <Pressable onPress={onReply} hitSlop={8} accessibilityRole="button">
           <Text style={{ color: c.text, fontSize: 13, fontWeight: '600' }}>
-            Ответить
+            {t('Ответить')}
           </Text>
         </Pressable>
       </View>

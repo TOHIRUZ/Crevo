@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
@@ -6,6 +7,7 @@ import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import type { PostPushData, ReplyPushData } from '@crevo/shared';
 import { api } from './api';
+import { currentLang } from './i18n';
 
 /**
  * Пуш-уведомления о новых постах. Токен Expo Push отправляем на сервер после входа
@@ -52,7 +54,7 @@ export async function registerForPush(): Promise<PushPermission> {
   if (Platform.OS === 'android') {
     // Канал должен существовать до запроса разрешения (Android 13+).
     await Notifications.setNotificationChannelAsync('new-posts', {
-      name: 'Новые посты',
+      name: t('Новые посты'),
       importance: Notifications.AndroidImportance.DEFAULT,
     });
   }
@@ -66,7 +68,7 @@ export async function registerForPush(): Promise<PushPermission> {
       projectId: EAS_PROJECT_ID,
     });
     await api('/me/push-devices', {
-      body: { token, platform: Platform.OS },
+      body: { token, platform: Platform.OS, lang: currentLang() },
     });
     registeredToken = token;
   } catch {

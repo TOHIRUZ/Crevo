@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
@@ -78,7 +79,7 @@ export function Thumb({
       )}
       {isNew(post) && (
         <Text style={[styles.newBadge, small && styles.newBadgeSmall]}>
-          НОВОЕ
+          {t('НОВОЕ')}
         </Text>
       )}
       <View style={styles.badges}>
@@ -87,7 +88,7 @@ export function Thumb({
         ) : kind === 'photo' ? (
           <Text style={styles.badge}>▣ {post.mediaCount.image}</Text>
         ) : kind === 'text' ? (
-          <Text style={styles.badge}>Текст</Text>
+          <Text style={styles.badge}>{t('Текст')}</Text>
         ) : null}
       </View>
       {progress > 0 && (

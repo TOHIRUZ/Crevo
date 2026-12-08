@@ -1,0 +1,650 @@
+'use client';
+
+import type { Translate } from '@crevo/shared';
+import { useT, intlLocale } from '../../../../lib/i18n';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import {
+  MAX_MEDIA_PER_POST,
+  MEDIA_LIMITS,
+  type MediaKind,
+  type MediaView,
+  type PostView,
+  type PostVisibility,
+  type UploadTicket,
+} from '@crevo/shared';
+import { api, errorText, putFile } from '../../../../lib/api';
+import f from '../../_auth/form.module.css';
+import { useMe } from '../../_auth/useMe';
+import s from '../studio.module.css';
+
+type Tier = {
+  id: string;
+  title: string;
+  level: number;
+  priceMonthlyTiyin: number;
+};
+
+/** Файл в редакторе: ещё грузится (file + progress) или уже на сервере (media). */
+type Item = {
+  key: string;
+  kind: MediaKind;
+  media?: MediaView;
+  /** Локальное превью только что выбранного файла. */
+  preview?: string;
+  progress?: number;
+  error?: string;
+};
+
+const ACCEPT = [
+  ...MEDIA_LIMITS.image.contentTypes,
+  ...MEDIA_LIMITS.video.contentTypes,
+].join(',');
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const som = (tiyin: number, t: Translate) =>
+  t('{0} сум/мес', (tiyin / 100).toLocaleString(intlLocale()));
+
+/** datetime-local ожидает местное время без часового пояса. */
+function toLocalInput(iso: string) {
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000)
+    .toISOString()
+    .slice(0, 16);
+}
+
+function duration(sec: number | null) {
+  if (!sec) return '';
+  const m = Math.floor(sec / 60);
+  return `${m}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
+}
+
+/**
+ * Next сохраняет состояние страниц при переходах туда и обратно, поэтому после сохранения
+ * форму пересоздаём (новый key), иначе «Новый пост» открылся бы с прошлым текстом.
+ */
+export function PostEditor() {
+  const router = useRouter();
+  const postId = useSearchParams().get('id');
+  const [round, setRound] = useState(0);
+  const done = () => {
+    setRound((r) => r + 1);
+    router.push('/studio');
+  };
+  return (
+    <Editor key={`${postId ?? 'new'}:${round}`} postId={postId} onDone={done} />
+  );
+}
+
+function Editor({
+  postId,
+  onDone,
+}: {
+  postId: string | null;
+  onDone: () => void;
+}) {
+  const t = useT();
+  const { me, error: meError } = useMe(
+    postId ? `/studio/post?id=${postId}` : '/studio/post',
+  );
+  const handle = me?.creatorProfile?.handle;
+
+  const [loaded, setLoaded] = useState(!postId);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [tiers, setTiers] = useState<Tier[]>([]);
+  const [title, setTitle] = useState('');
+  const [teaser, setTeaser] = useState('');
+  const [body, setBody] = useState('');
+  const [visibility, setVisibility] = useState<PostVisibility>('subscribers');
+  const [minTierId, setMinTierId] = useState('');
+  const [schedule, setSchedule] = useState(false);
+  const [publishAt, setPublishAt] = useState('');
+  const [wasDraft, setWasDraft] = useState(true);
+  const [items, setItems] = useState<Item[]>([]);
+  const [dragOver, setDragOver] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const alive = useRef(true);
+  /** Файлы, уже прикреплённые к посту: их удаляет сохранение, а не кнопка ✕. */
+  const attached = useRef(new Set<string>());
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const patchItem = (key: string, patch: Partial<Item>) =>
+    setItems((list) =>
+      list.map((it) => (it.key === key ? { ...it, ...patch } : it)),
+    );
+
+  /** Mux обрабатывает видео: спрашиваем статус, пока не станет ready или errored. */
+  async function pollVideo(key: string, mediaId: string) {
+    for (let i = 0; i < 180 && alive.current; i++) {
+      await sleep(i < 10 ? 3000 : 10_000);
+      try {
+        const m = await api<MediaView>(`/media/${mediaId}`, { auth: true });
+        patchItem(key, { media: m });
+        if (m.status === 'ready' || m.status === 'errored') return;
+      } catch {
+        /* сеть моргнула, пробуем дальше */
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (!handle) return;
+    api<{ tiers: Tier[] }>(`/creators/${handle}`)
+      .then((p) => {
+        setTiers(p.tiers);
+        setMinTierId((cur) => cur || p.tiers[0]?.id || '');
+      })
+      .catch(() => setTiers([]));
+  }, [handle]);
+
+  useEffect(() => {
+    if (!postId || !handle) return;
+    api<PostView>(`/posts/${postId}`, { auth: true })
+      .then((p) => {
+        if (p.creatorId !== me?.creatorProfile?.id)
+          throw new Error('not_owner');
+        setTitle(p.title);
+        setTeaser(p.teaser);
+        setBody(p.body ?? '');
+        setVisibility(p.visibility);
+        if (p.minTier) setMinTierId(p.minTier.id);
+        setWasDraft(p.draft);
+        if (new Date(p.publishedAt) > new Date()) {
+          setSchedule(true);
+          setPublishAt(toLocalInput(p.publishedAt));
+        }
+        attached.current = new Set(p.media.map((m) => m.id));
+        setItems(p.media.map((m) => ({ key: m.id, kind: m.kind, media: m })));
+        for (const m of p.media)
+          if (m.status === 'processing') void pollVideo(m.id, m.id);
+        setLoaded(true);
+      })
+      .catch(setLoadError);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [postId, handle]);
+
+  async function upload(file: File) {
+    const kind: MediaKind | null = file.type.startsWith('video/')
+      ? 'video'
+      : file.type.startsWith('image/')
+        ? 'image'
+        : null;
+    const key = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const preview = URL.createObjectURL(file);
+    setItems((list) => [
+      ...list,
+      { key, kind: kind ?? 'image', preview, progress: 0 },
+    ]);
+    const fail = (msg: string) =>
+      patchItem(key, { error: msg, progress: undefined });
+    if (
+      !kind ||
+      !(MEDIA_LIMITS[kind].contentTypes as readonly string[]).includes(
+        file.type,
+      )
+    ) {
+      return fail(t('Формат не поддерживается'));
+    }
+    if (file.size > MEDIA_LIMITS[kind].maxBytes) {
+      return fail(
+        t(
+          'Больше {0} МБ',
+          Math.round(MEDIA_LIMITS[kind].maxBytes / 1024 / 1024),
+        ),
+      );
+    }
+    try {
+      const ticket = await api<UploadTicket>('/media/uploads', {
+        auth: true,
+        body: {
+          kind,
+          contentType: file.type,
+          sizeBytes: file.size,
+          fileName: file.name,
+        },
+      });
+      patchItem(key, { media: ticket.media });
+      await putFile(ticket.upload.url, file, ticket.upload.headers, (p) =>
+        patchItem(key, { progress: p }),
+      );
+      const done = await api<MediaView>(`/media/${ticket.media.id}/complete`, {
+        method: 'POST',
+        auth: true,
+      });
+      patchItem(key, { media: done, progress: undefined });
+      if (done.status === 'processing') void pollVideo(key, done.id);
+    } catch (err) {
+      fail(errorText(err));
+    }
+  }
+
+  function addFiles(files: FileList | null) {
+    if (!files) return;
+    const room = MAX_MEDIA_PER_POST - items.length;
+    if (files.length > room)
+      setError(t('В пост можно добавить до {0} файлов.', MAX_MEDIA_PER_POST));
+    Array.from(files)
+      .slice(0, Math.max(room, 0))
+      .forEach((file) => void upload(file));
+  }
+
+  function removeItem(it: Item) {
+    setItems((list) => list.filter((x) => x.key !== it.key));
+    if (it.preview) URL.revokeObjectURL(it.preview);
+    // Новый файл удаляем сразу; прикреплённый к посту удалится при сохранении.
+    if (it.media && !attached.current.has(it.media.id)) {
+      void api(`/media/${it.media.id}`, { method: 'DELETE', auth: true }).catch(
+        () => undefined,
+      );
+    }
+  }
+
+  function move(index: number, delta: number) {
+    setItems((list) => {
+      const next = [...list];
+      const [it] = next.splice(index, 1);
+      next.splice(index + delta, 0, it);
+      return next;
+    });
+  }
+
+  const uploading = items.some((it) => it.progress !== undefined && !it.error);
+
+  async function save(e: FormEvent, draft: boolean) {
+    e.preventDefault();
+    setError(null);
+    if (!title.trim()) return setError(t('Добавьте заголовок.'));
+    if (visibility === 'tier' && !minTierId)
+      return setError(t('Выберите тариф.'));
+    if (schedule && !publishAt) return setError(t('Укажите дату публикации.'));
+    const mediaIds = items
+      .filter((it) => it.media && it.media.status !== 'errored' && !it.error)
+      .map((it) => it.media!.id);
+    const payload = {
+      title: title.trim(),
+      teaser,
+      body,
+      visibility,
+      minTierId: visibility === 'tier' ? minTierId : null,
+      draft,
+      mediaIds,
+      // Публикуем сейчас: при переходе из черновика ставим текущее время.
+      ...(schedule
+        ? { publishedAt: new Date(publishAt).toISOString() }
+        : !draft && (wasDraft || !postId)
+          ? { publishedAt: new Date().toISOString() }
+          : {}),
+    };
+    setBusy(true);
+    try {
+      await api<PostView>(postId ? `/posts/${postId}` : '/posts', {
+        method: postId ? 'PATCH' : 'POST',
+        auth: true,
+        body: payload,
+      });
+      onDone();
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  }
+
+  async function removePost() {
+    if (
+      !postId ||
+      !window.confirm(
+        t('Удалить пост вместе с фото и видео? Это нельзя отменить.'),
+      )
+    )
+      return;
+    setBusy(true);
+    try {
+      await api(`/posts/${postId}`, { method: 'DELETE', auth: true });
+      onDone();
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  }
+
+  if (meError || loadError) {
+    return (
+      <div className={f.error}>
+        {loadError instanceof Error && loadError.message === 'not_owner'
+          ? t('Это не ваш пост.')
+          : errorText(meError ?? loadError)}
+      </div>
+    );
+  }
+  if (!me || !loaded) return <p className={f.muted}>{t('Загрузка…')}</p>;
+  if (!me.creatorProfile) {
+    return (
+      <div className={s.empty}>
+        <strong>{t('Сначала создайте страницу автора')}</strong>
+        <Link href="/creator/new" className={s.btn}>
+          {t('Создать страницу')}
+        </Link>
+      </div>
+    );
+  }
+
+  const choices: {
+    value: PostVisibility;
+    title: string;
+    hint: string;
+    disabled?: boolean;
+  }[] = [
+    { value: 'public', title: t('Всем'), hint: t('Видят даже гости') },
+    { value: 'subscribers', title: t('Подписчикам'), hint: t('Любой тариф') },
+    {
+      value: 'tier',
+      title: t('Тарифу и выше'),
+      hint: tiers.length
+        ? t('Например, только VIP')
+        : t('Сначала создайте тарифы'),
+      disabled: !tiers.length,
+    },
+  ];
+
+  return (
+    <form onSubmit={(e) => void save(e, false)}>
+      <div className={s.head}>
+        <h1 className={f.title}>
+          {postId ? t('Изменить пост') : t('Новый пост')}
+        </h1>
+        <Link href="/studio" className={f.muted}>
+          {t('← К публикациям')}
+        </Link>
+      </div>
+
+      <div className={f.form}>
+        <label className={f.field}>
+          <span className={f.label}>{t('Заголовок')}</span>
+          <input
+            className={f.input}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            maxLength={200}
+            required
+          />
+        </label>
+        <label className={f.field}>
+          <span className={f.label}>{t('Превью')}</span>
+          <textarea
+            className={f.textarea}
+            style={{ minHeight: 70 }}
+            value={teaser}
+            onChange={(e) => setTeaser(e.target.value)}
+            maxLength={1000}
+          />
+          <span className={f.hint}>
+            {t('Его видят все, даже без подписки. Расскажите, что внутри.')}
+          </span>
+        </label>
+        <label className={f.field}>
+          <span className={f.label}>{t('Текст поста')}</span>
+          <textarea
+            className={f.textarea}
+            style={{ minHeight: 200 }}
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            maxLength={100_000}
+          />
+        </label>
+      </div>
+
+      <section className={s.section}>
+        <h2 className={s.sectionTitle}>{t('Фото и видео')}</h2>
+        {items.length > 0 && (
+          <div className={s.grid}>
+            {items.map((it, i) => (
+              <MediaTile
+                key={it.key}
+                item={it}
+                first={i === 0}
+                last={i === items.length - 1}
+                onUp={() => move(i, -1)}
+                onDown={() => move(i, 1)}
+                onRemove={() => removeItem(it)}
+              />
+            ))}
+          </div>
+        )}
+        {items.length < MAX_MEDIA_PER_POST && (
+          <div
+            role="button"
+            tabIndex={0}
+            className={dragOver ? s.dropOn : s.drop}
+            onClick={() => fileInput.current?.click()}
+            onKeyDown={(e) =>
+              (e.key === 'Enter' || e.key === ' ') && fileInput.current?.click()
+            }
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragOver(true);
+            }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOver(false);
+              addFiles(e.dataTransfer.files);
+            }}
+          >
+            <strong>{t('Перетащите файлы или нажмите, чтобы выбрать')}</strong>
+            <span>
+              {t(
+                'Фото JPG, PNG, WebP, GIF до 20 МБ · видео MP4, MOV, WebM до 4 ГБ',
+              )}
+            </span>
+            <input
+              ref={fileInput}
+              type="file"
+              accept={ACCEPT}
+              multiple
+              hidden
+              onChange={(e) => {
+                addFiles(e.target.files);
+                e.target.value = '';
+              }}
+            />
+          </div>
+        )}
+      </section>
+
+      <section className={s.section}>
+        <h2 className={s.sectionTitle}>{t('Кто увидит пост')}</h2>
+        <div className={s.choices}>
+          {choices.map((c) => (
+            <label
+              key={c.value}
+              className={
+                c.disabled
+                  ? s.choiceOff
+                  : visibility === c.value
+                    ? s.choiceOn
+                    : s.choice
+              }
+            >
+              <input
+                type="radio"
+                name="visibility"
+                value={c.value}
+                checked={visibility === c.value}
+                disabled={c.disabled}
+                onChange={() => setVisibility(c.value)}
+              />
+              <strong>{c.title}</strong>
+              <span>{c.hint}</span>
+            </label>
+          ))}
+        </div>
+        {visibility === 'tier' && (
+          <select
+            className={s.select}
+            value={minTierId}
+            onChange={(e) => setMinTierId(e.target.value)}
+          >
+            {tiers.map((tier) => (
+              <option key={tier.id} value={tier.id}>
+                {t(
+                  '{0} ({1}) и выше',
+                  tier.title,
+                  som(tier.priceMonthlyTiyin, t),
+                )}
+              </option>
+            ))}
+          </select>
+        )}
+        <span className={f.hint}>
+          {t(
+            'Без подписки виден только заголовок, превью и число фото и видео.',
+          )}
+        </span>
+      </section>
+
+      <section className={s.section}>
+        <label className={f.check}>
+          <input
+            type="checkbox"
+            checked={schedule}
+            onChange={(e) => setSchedule(e.target.checked)}
+          />
+          {t('Опубликовать позже')}
+        </label>
+        {schedule && (
+          <input
+            type="datetime-local"
+            className={f.input}
+            style={{ maxWidth: 280 }}
+            value={publishAt}
+            onChange={(e) => setPublishAt(e.target.value)}
+          />
+        )}
+      </section>
+
+      {error && (
+        <div className={f.error} style={{ marginTop: 20 }}>
+          {error}
+        </div>
+      )}
+      {uploading && (
+        <div className={s.notice}>
+          {t('Дождитесь окончания загрузки файлов.')}
+        </div>
+      )}
+
+      <div className={s.footer}>
+        {postId && (
+          <button
+            type="button"
+            className={s.danger}
+            onClick={() => void removePost()}
+            disabled={busy}
+            style={{ marginRight: 'auto' }}
+          >
+            {t('Удалить')}
+          </button>
+        )}
+        <button
+          type="button"
+          className={s.ghost}
+          onClick={(e) => void save(e, true)}
+          disabled={busy || uploading}
+        >
+          {t('Сохранить черновик')}
+        </button>
+        <button type="submit" className={s.btn} disabled={busy || uploading}>
+          {busy
+            ? t('Сохраняем…')
+            : schedule
+              ? t('Запланировать')
+              : postId && !wasDraft
+                ? t('Сохранить')
+                : t('Опубликовать')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function MediaTile(props: {
+  item: Item;
+  first: boolean;
+  last: boolean;
+  onUp: () => void;
+  onDown: () => void;
+  onRemove: () => void;
+}) {
+  const t = useT();
+  const { item, first, last } = props;
+  const m = item.media;
+  const failed =
+    item.error ?? (m?.status === 'errored' ? t('Не удалось обработать') : null);
+  let label: string | null = null;
+  if (item.progress !== undefined && !failed)
+    label = t('Загрузка {0}%', Math.round(item.progress * 100));
+  else if (m?.status === 'processing') label = t('Видео обрабатывается…');
+  else if (m?.kind === 'video' && m.status === 'ready')
+    label = t('▶ Видео {0}', duration(m.durationSec));
+
+  const src =
+    item.preview ??
+    (m?.kind === 'image' ? m.url : (m?.posterUrl ?? m?.url)) ??
+    undefined;
+  return (
+    <div className={s.tile}>
+      {!src ? (
+        <span className={s.icon}>{item.kind === 'video' ? '▶' : '🖼'}</span>
+      ) : item.kind === 'video' && (item.preview || !m?.posterUrl) ? (
+        <video src={`${src}#t=0.5`} muted playsInline preload="metadata" />
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={src} alt={m?.fileName ?? ''} />
+      )}
+      <div className={s.tools}>
+        <button
+          type="button"
+          className={s.tool}
+          onClick={props.onUp}
+          disabled={first}
+          aria-label={t('Раньше')}
+        >
+          ←
+        </button>
+        <button
+          type="button"
+          className={s.tool}
+          onClick={props.onDown}
+          disabled={last}
+          aria-label={t('Позже')}
+        >
+          →
+        </button>
+        <button
+          type="button"
+          className={s.tool}
+          onClick={props.onRemove}
+          aria-label={t('Убрать')}
+        >
+          ✕
+        </button>
+      </div>
+      {failed ? (
+        <span className={s.tileErr}>{failed}</span>
+      ) : (
+        label && <span className={s.tileLabel}>{label}</span>
+      )}
+      {item.progress !== undefined && !failed && (
+        <span className={s.bar} style={{ width: `${item.progress * 100}%` }} />
+      )}
+    </div>
+  );
+}

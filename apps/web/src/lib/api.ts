@@ -1,8 +1,11 @@
 'use client';
 
+import { t, intlLocale } from './i18n';
 /** Клиент API ядра подписок для браузера. Токен входа хранится в localStorage. */
 
-const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000'
+).replace(/\/$/, '');
 const TOKEN_KEY = 'crevo.token';
 
 export type PublicUser = {
@@ -21,7 +24,10 @@ export type CreatorProfile = {
 };
 
 export type AuthResult = { token: string; user: PublicUser };
-export type MeResult = { user: PublicUser; creatorProfile: CreatorProfile | null };
+export type MeResult = {
+  user: PublicUser;
+  creatorProfile: CreatorProfile | null;
+};
 
 export class ApiRequestError extends Error {
   constructor(
@@ -43,47 +49,73 @@ const errorTexts: Record<string, string> = {
   invalid_password: 'Неверный пароль.',
   balance_not_paid_out:
     'На балансе есть невыведенные деньги. Выведите их на карту (или дождитесь выплаты), потом удалите аккаунт.',
-  invalid_media: 'Один из файлов недоступен или не загрузился. Уберите его из поста.',
+  invalid_media:
+    'Один из файлов недоступен или не загрузился. Уберите его из поста.',
   invalid_tier: 'Выбранный тариф не найден.',
   too_large: 'Файл слишком большой.',
   upload_failed: 'Не удалось загрузить файл. Попробуйте ещё раз.',
   creator_required: 'Сначала создайте страницу автора.',
-  network: 'Не удалось связаться с сервером. Проверьте интернет и попробуйте ещё раз.',
-  payment_failed: 'Оплата не прошла: банк отклонил списание. Проверьте баланс карты или выберите другую.',
-  payment_in_progress: 'Предыдущая оплата ещё обрабатывается. Подождите минуту и обновите страницу.',
+  network:
+    'Не удалось связаться с сервером. Проверьте интернет и попробуйте ещё раз.',
+  payment_failed:
+    'Оплата не прошла: банк отклонил списание. Проверьте баланс карты или выберите другую.',
+  payment_in_progress:
+    'Предыдущая оплата ещё обрабатывается. Подождите минуту и обновите страницу.',
   already_subscribed: 'Вы уже подписаны на этот тариф.',
-  subscription_canceled_use_resume: 'Подписка отменена, но ещё действует. Возобновите её в кабинете.',
+  subscription_canceled_use_resume:
+    'Подписка отменена, но ещё действует. Возобновите её в кабинете.',
   cannot_subscribe_to_self: 'Нельзя подписаться на собственную страницу.',
   card_not_verified: 'Карта не подтверждена кодом из SMS.',
-  provider_unavailable: 'Платёжная система сейчас не отвечает. Попробуйте через несколько минут.',
+  provider_unavailable:
+    'Платёжная система сейчас не отвечает. Попробуйте через несколько минут.',
   provider_not_configured: 'Этот способ оплаты пока не подключён.',
-  not_a_creator: 'Доходы и выплаты доступны авторам. Сначала создайте страницу автора.',
+  not_a_creator:
+    'Доходы и выплаты доступны авторам. Сначала создайте страницу автора.',
   unsupported_card: 'Выплаты возможны только на карты Uzcard и Humo.',
-  card_not_found: 'Карта не найдена или не принимает переводы. Проверьте номер.',
+  card_not_found:
+    'Карта не найдена или не принимает переводы. Проверьте номер.',
   too_many_attempts: 'Слишком много попыток. Попробуйте позже.',
   insufficient_balance: 'На балансе недостаточно денег, доступных к выводу.',
-  payout_in_progress: 'У вас уже есть заявка на выплату. Дождитесь её или отмените.',
+  payout_in_progress:
+    'У вас уже есть заявка на выплату. Дождитесь её или отмените.',
   payout_not_cancelable: 'Заявку уже обрабатывают, отменить её нельзя.',
   payout_not_requested: 'Заявку уже обработали. Обновите страницу.',
   payouts_not_configured: 'Выплаты пока не подключены.',
   admin_only: 'Раздел только для администраторов.',
-  post_locked: 'Оценки и комментарии доступны подписчикам, которым открыт пост.',
+  post_locked:
+    'Оценки и комментарии доступны подписчикам, которым открыт пост.',
   not_found: 'Не найдено. Возможно, это уже удалили.',
-  resend_not_supported: 'Click не отправляет код повторно. Введите данные карты ещё раз.',
+  resend_not_supported:
+    'Click не отправляет код повторно. Введите данные карты ещё раз.',
 };
 
 export function errorText(err: unknown): string {
   if (err instanceof ApiRequestError) {
-    return errorTexts[err.code] ?? (err.status >= 500 ? 'Ошибка на сервере. Попробуйте позже.' : err.message);
+    return (
+      (errorTexts[err.code] ? t(errorTexts[err.code]) : undefined) ??
+      (err.status >= 500
+        ? t('Ошибка на сервере. Попробуйте позже.')
+        : err.message)
+    );
   }
-  return 'Что-то пошло не так. Попробуйте ещё раз.';
+  return t('Что-то пошло не так. Попробуйте ещё раз.');
 }
 
-export const getToken = () => (typeof window === 'undefined' ? null : window.localStorage.getItem(TOKEN_KEY));
-export const setToken = (token: string) => window.localStorage.setItem(TOKEN_KEY, token);
+export const getToken = () =>
+  typeof window === 'undefined' ? null : window.localStorage.getItem(TOKEN_KEY);
+export const setToken = (token: string) =>
+  window.localStorage.setItem(TOKEN_KEY, token);
 export const clearToken = () => window.localStorage.removeItem(TOKEN_KEY);
 
-export async function api<T>(path: string, init: { method?: string; body?: unknown; auth?: boolean; keepalive?: boolean } = {}): Promise<T> {
+export async function api<T>(
+  path: string,
+  init: {
+    method?: string;
+    body?: unknown;
+    auth?: boolean;
+    keepalive?: boolean;
+  } = {},
+): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
   if (init.auth) {
@@ -102,11 +134,21 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   } catch {
     throw new ApiRequestError(0, 'network', 'network');
   }
-  const data = (await res.json().catch(() => null)) as { error?: string; message?: string } | null;
+  const data = (await res.json().catch(() => null)) as {
+    error?: string;
+    message?: string;
+  } | null;
   if (!res.ok) {
-    const code = res.status === 401 && data?.error !== 'invalid_credentials' ? 'unauthorized' : (data?.error ?? 'http_error');
+    const code =
+      res.status === 401 && data?.error !== 'invalid_credentials'
+        ? 'unauthorized'
+        : (data?.error ?? 'http_error');
     if (code === 'unauthorized') clearToken();
-    throw new ApiRequestError(res.status, code, data?.message ?? res.statusText);
+    throw new ApiRequestError(
+      res.status,
+      code,
+      data?.message ?? res.statusText,
+    );
   }
   return data as T;
 }
@@ -122,11 +164,18 @@ export function putFile(
     const xhr = new XMLHttpRequest();
     xhr.open('PUT', url);
     for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.upload.onprogress = (e) =>
+      e.lengthComputable && onProgress(e.loaded / e.total);
     xhr.onload = () =>
       xhr.status >= 200 && xhr.status < 300
         ? resolve()
-        : reject(new ApiRequestError(xhr.status, 'upload_failed', 'Не удалось загрузить файл'));
+        : reject(
+            new ApiRequestError(
+              xhr.status,
+              'upload_failed',
+              'Не удалось загрузить файл',
+            ),
+          );
     xhr.onerror = () => reject(new ApiRequestError(0, 'network', 'network'));
     xhr.send(file);
   });
@@ -152,7 +201,12 @@ export type PublicTier = {
   description: string;
   priceMonthlyTiyin: number;
   level: number;
-  creator: { id: string; handle: string; displayName: string; avatarUrl: string | null };
+  creator: {
+    id: string;
+    handle: string;
+    displayName: string;
+    avatarUrl: string | null;
+  };
 };
 
 export type Subscription = {
@@ -166,8 +220,18 @@ export type Subscription = {
 };
 
 export type MySubscription = Subscription & {
-  creator: { id: string; handle: string; displayName: string; avatarUrl: string | null };
-  paymentMethod: { id: string; provider: CardProvider; cardMask: string | null; removedAt: string | null } | null;
+  creator: {
+    id: string;
+    handle: string;
+    displayName: string;
+    avatarUrl: string | null;
+  };
+  paymentMethod: {
+    id: string;
+    provider: CardProvider;
+    cardMask: string | null;
+    removedAt: string | null;
+  } | null;
 };
 
 export type Payment = {
@@ -181,13 +245,24 @@ export type Payment = {
   createdAt: string;
 };
 
-export type PaymentResult = { payment: Payment; subscription: Subscription | null };
+export type PaymentResult = {
+  payment: Payment;
+  subscription: Subscription | null;
+};
 
-export const providerNames: Record<CardProvider, string> = { payme: 'Payme', click: 'Click' };
+export const providerNames: Record<CardProvider, string> = {
+  payme: 'Payme',
+  click: 'Click',
+};
 
 /** 3 000 000 тийинов -> «30 000 сум». */
 export function formatSum(tiyin: number): string {
-  return `${new Intl.NumberFormat('ru-RU').format(tiyin / 100).replace(/\u00a0/g, ' ')} сум`;
+  return t(
+    '{0} сум',
+    new Intl.NumberFormat(intlLocale())
+      .format(tiyin / 100)
+      .replace(/\u00a0/g, ' '),
+  );
 }
 
 // Страница автора и лента
@@ -221,7 +296,12 @@ export type CreatorPage = {
   } | null;
 };
 
-export type CreatorRef = { id: string; handle: string; displayName: string; avatarUrl: string | null };
+export type CreatorRef = {
+  id: string;
+  handle: string;
+  displayName: string;
+  avatarUrl: string | null;
+};
 
 /** Адрес страницы автора. */
 export const creatorPath = (handle: string) => `/@${handle}`;

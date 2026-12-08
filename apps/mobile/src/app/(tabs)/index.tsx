@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -85,7 +86,7 @@ export default function HomeScreen() {
                       fontSize: 14,
                     }}
                   >
-                    {k.label}
+                    {t(k.label)}
                   </Text>
                 </Pressable>
               );
@@ -99,9 +100,11 @@ export default function HomeScreen() {
                 style={styles.shelfHead}
               >
                 <Text style={[styles.shelfTitle, { color: c.text }]}>
-                  Новые видео
+                  {t('Новые видео')}
                 </Text>
-                <Text style={{ color: c.brand, fontWeight: '700' }}>Все</Text>
+                <Text style={{ color: c.brand, fontWeight: '700' }}>
+                  {t('Все')}
+                </Text>
               </Pressable>
               <ScrollView
                 horizontal
@@ -117,7 +120,7 @@ export default function HomeScreen() {
           {!kind && resume.length > 0 && (
             <View style={[styles.shelf, { borderBottomColor: c.line }]}>
               <Text style={[styles.shelfTitle, { color: c.text }]}>
-                Продолжить просмотр
+                {t('Продолжить просмотр')}
               </Text>
               <ScrollView
                 horizontal
@@ -136,8 +139,10 @@ export default function HomeScreen() {
         list.error ? undefined : (
           <View style={{ paddingTop: 60 }}>
             <Message
-              title="Здесь пока пусто"
-              text="Как только авторы что-нибудь опубликуют, это появится на главной."
+              title={t('Здесь пока пусто')}
+              text={t(
+                'Как только авторы что-нибудь опубликуют, это появится на главной.',
+              )}
             />
           </View>
         )

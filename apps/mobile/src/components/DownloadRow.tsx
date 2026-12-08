@@ -1,3 +1,4 @@
+import { t, intlLocale } from '../lib/i18n';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -6,7 +7,10 @@ import { formatDuration } from '../lib/format';
 import { useColors } from '../lib/theme';
 
 const until = (iso: string) =>
-  new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+  new Date(iso).toLocaleDateString(intlLocale(), {
+    day: 'numeric',
+    month: 'long',
+  });
 
 /** Строка скачанного видео: обложка, название, автор, размер и до какого числа можно смотреть. */
 export function DownloadRow({
@@ -53,14 +57,14 @@ export function DownloadRow({
         </Text>
         <Text style={{ color: expired ? c.danger : c.muted, fontSize: 12 }}>
           {expired
-            ? 'Срок истёк: подключитесь к интернету'
-            : `Без интернета до ${until(entry.offlineUntil)}`}
+            ? t('Срок истёк: подключитесь к интернету')
+            : t('Без интернета до {0}', until(entry.offlineUntil))}
         </Text>
       </View>
       <Pressable
         onPress={onDelete}
         hitSlop={10}
-        accessibilityLabel="Удалить скачанное"
+        accessibilityLabel={t('Удалить скачанное')}
       >
         <Ionicons name="trash-outline" size={20} color={c.muted} />
       </Pressable>

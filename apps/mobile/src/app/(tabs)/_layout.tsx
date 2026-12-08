@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Tabs } from 'expo-router';
 import { Pressable, Text, View, type ColorValue } from 'react-native';
@@ -30,10 +31,12 @@ function OfflineBanner() {
       >
         <Ionicons name="cloud-offline-outline" size={20} color={c.muted} />
         <Text style={{ color: c.text, flex: 1, fontSize: 14 }}>
-          Нет интернета. Доступны скачанные видео.
+          {t('Нет интернета. Доступны скачанные видео.')}
         </Text>
         <Pressable onPress={() => router.push('/downloads')} hitSlop={8}>
-          <Text style={{ color: c.brand, fontWeight: '700' }}>Открыть</Text>
+          <Text style={{ color: c.brand, fontWeight: '700' }}>
+            {t('Открыть')}
+          </Text>
         </Pressable>
         <Pressable onPress={() => void retry()} hitSlop={8}>
           <Ionicons name="refresh" size={20} color={c.brand} />
@@ -60,7 +63,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="index"
           options={{
-            title: 'Главная',
+            title: t('Главная'),
             tabBarIcon: icon('home-outline'),
             headerTitle: 'Crevo',
             headerTitleStyle: { fontWeight: '800', fontSize: 22 },
@@ -69,7 +72,7 @@ export default function TabsLayout() {
                 onPress={() => router.push('/search')}
                 hitSlop={10}
                 style={{ paddingHorizontal: 16 }}
-                accessibilityLabel="Поиск"
+                accessibilityLabel={t('Поиск')}
               >
                 <Ionicons name="search" size={22} color={c.text} />
               </Pressable>
@@ -78,23 +81,26 @@ export default function TabsLayout() {
         />
         <Tabs.Screen
           name="feed"
-          options={{ title: 'Подписки', tabBarIcon: icon('albums-outline') }}
+          options={{ title: t('Подписки'), tabBarIcon: icon('albums-outline') }}
         />
         <Tabs.Screen
           name="library"
-          options={{ title: 'Библиотека', tabBarIcon: icon('library-outline') }}
+          options={{
+            title: t('Библиотека'),
+            tabBarIcon: icon('library-outline'),
+          }}
         />
         <Tabs.Screen
           name="account"
           options={{
-            title: 'Профиль',
+            title: t('Профиль'),
             tabBarIcon: icon('person-circle-outline'),
           }}
         />
         {/* Список подписок открывается из профиля. */}
         <Tabs.Screen
           name="subscriptions"
-          options={{ title: 'Мои подписки', href: null }}
+          options={{ title: t('Мои подписки'), href: null }}
         />
       </Tabs>
     </View>

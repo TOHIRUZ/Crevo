@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { MediaView, PostView } from '@crevo/shared';
 import { API_URL } from './config';
 
@@ -94,11 +95,13 @@ const errorTexts: Record<string, string> = {
 export function errorText(err: unknown): string {
   if (err instanceof ApiRequestError) {
     return (
-      errorTexts[err.code] ??
-      (err.status >= 500 ? 'Ошибка на сервере. Попробуйте позже.' : err.message)
+      (errorTexts[err.code] ? t(errorTexts[err.code]) : undefined) ??
+      (err.status >= 500
+        ? t('Ошибка на сервере. Попробуйте позже.')
+        : err.message)
     );
   }
-  return 'Что-то пошло не так. Попробуйте ещё раз.';
+  return t('Что-то пошло не так. Попробуйте ещё раз.');
 }
 
 let token: string | null = null;

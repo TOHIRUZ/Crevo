@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import * as FS from 'expo-file-system/legacy';
 import {
   createContext,
@@ -272,6 +273,6 @@ export function useDownloads() {
 }
 
 export function formatSize(bytes: number) {
-  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} ГБ`;
-  return `${Math.max(1, Math.round(bytes / 1024 ** 2))} МБ`;
+  if (bytes >= 1024 ** 3) return t('{0} ГБ', (bytes / 1024 ** 3).toFixed(1));
+  return t('{0} МБ', Math.max(1, Math.round(bytes / 1024 ** 2)));
 }

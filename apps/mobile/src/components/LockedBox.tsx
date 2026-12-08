@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { StyleSheet, Text, View } from 'react-native';
 import type { PostView } from '@crevo/shared';
 import { mediaSummary } from '../lib/format';
@@ -13,8 +14,8 @@ export function LockedBox({ post }: { post: PostView }) {
   const media = mediaSummary(post.mediaCount);
   const title =
     post.accessReason === 'higher_tier_required' || post.visibility === 'tier'
-      ? `Доступно на тарифе «${post.minTier?.title ?? ''}» и выше`
-      : 'Доступно подписчикам автора';
+      ? t('Доступно на тарифе «{0}» и выше', post.minTier?.title ?? '')
+      : t('Доступно подписчикам автора');
   return (
     <View
       style={[
@@ -25,7 +26,9 @@ export function LockedBox({ post }: { post: PostView }) {
       <Text style={styles.lock}>🔒</Text>
       <Text style={[styles.title, { color: c.text }]}>{title}</Text>
       {media ? (
-        <Text style={{ color: c.muted, fontSize: 14 }}>Внутри: {media}</Text>
+        <Text style={{ color: c.muted, fontSize: 14 }}>
+          {t('Внутри: {0}', media)}
+        </Text>
       ) : null}
     </View>
   );

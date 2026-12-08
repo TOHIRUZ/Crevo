@@ -46,7 +46,8 @@
           "color": "#7B3AED",
           "defaultChannel": "new-posts"
         }
-      ]
+      ],
+      "expo-localization"
     ],
     "scheme": "crevo"
   }

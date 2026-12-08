@@ -67,7 +67,12 @@ export class NotificationsController {
     @CurrentViewer() viewer: Viewer,
     @Body(new ZodPipe(registerPushDeviceSchema)) body: RegisterPushDeviceInput,
   ) {
-    return this.notifications.registerDevice(viewer, body.token, body.platform);
+    return this.notifications.registerDevice(
+      viewer,
+      body.token,
+      body.platform,
+      body.lang,
+    );
   }
 
   /** При выходе из аккаунта: пуши на это устройство больше не нужны. */

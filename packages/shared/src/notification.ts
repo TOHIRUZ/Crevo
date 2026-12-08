@@ -12,6 +12,8 @@ export const registerPushDeviceSchema = z.object({
     .trim()
     .regex(/^(Exponent|Expo)PushToken\[[^\]]+\]$/, 'ожидается токен Expo Push'),
   platform: pushPlatformSchema,
+  /** Язык приложения: на нём сервер пишет тексты пушей. */
+  lang: z.enum(['ru', 'uz']).default('ru'),
 });
 export type RegisterPushDeviceInput = z.infer<typeof registerPushDeviceSchema>;
 

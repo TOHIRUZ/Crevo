@@ -521,6 +521,8 @@ model PushDevice {
   /// ExponentPushToken[...]
   token      String       @unique
   platform   PushPlatform
+  /// Язык приложения на устройстве: на нём приходят тексты пушей (ru, uz).
+  lang       String       @default("ru")
   createdAt  DateTime     @default(now())
   lastSeenAt DateTime     @default(now())
 

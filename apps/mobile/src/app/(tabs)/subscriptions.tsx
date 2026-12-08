@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n';
 import { useCallback, useState } from 'react';
 import {
   FlatList,
@@ -92,7 +93,7 @@ export default function SubscriptionsScreen() {
                 {item.creator.displayName}
               </Text>
               <Text style={{ color: c.muted, fontSize: 13 }}>
-                Тариф «{item.tier.title}»
+                {t('Тариф «{0}»', item.tier.title)}
               </Text>
               <Text
                 style={{
@@ -110,8 +111,8 @@ export default function SubscriptionsScreen() {
         error ? undefined : (
           <View style={{ paddingTop: 60 }}>
             <Message
-              title="Подписок пока нет"
-              text="Здесь будут авторы, на которых вы подписаны."
+              title={t('Подписок пока нет')}
+              text={t('Здесь будут авторы, на которых вы подписаны.')}
             />
           </View>
         )

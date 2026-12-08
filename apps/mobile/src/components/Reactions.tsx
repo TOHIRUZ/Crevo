@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -52,7 +53,7 @@ export function Reactions({
       );
     } catch (err) {
       set(before);
-      Alert.alert('Не получилось', errorText(err));
+      Alert.alert(t('Не получилось'), errorText(err));
     }
   }
 
@@ -101,7 +102,7 @@ export function Reactions({
         stats.likes,
         stats.myReaction === 'like' ? c.brand : null,
         () => void react('like'),
-        'Нравится',
+        t('Нравится'),
       )}
       {pill(
         'dislike',
@@ -109,7 +110,7 @@ export function Reactions({
         stats.dislikes,
         stats.myReaction === 'dislike' ? c.danger : null,
         () => void react('dislike'),
-        'Не нравится',
+        t('Не нравится'),
       )}
       {!bare &&
         pill(
@@ -118,7 +119,7 @@ export function Reactions({
           stats.comments,
           null,
           onComments,
-          'Комментарии',
+          t('Комментарии'),
         )}
     </View>
   );

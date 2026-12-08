@@ -5,11 +5,14 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
-import type {
-  NotificationSettings,
-  PostPushData,
-  PushPlatform,
-  ReplyPushData,
+import {
+  type Lang,
+  isLang,
+  translate,
+  type NotificationSettings,
+  type PostPushData,
+  type PushPlatform,
+  type ReplyPushData,
 } from '@crevo/shared';
 import { notFound } from '../common/errors.js';
 import {
@@ -37,6 +40,8 @@ export type DispatchResult = {
   /** Сколько устройств приняли пуш. */
   push: number;
 };
+
+const asLang = (x: string): Lang => (isLang(x) ? x : 'ru');
 
 const cut = (text: string) =>
   text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1)}…` : text;
@@ -147,7 +152,9 @@ export class NotificationsService
         },
       },
       include: {
-        subscriber: { select: { pushDevices: { select: { token: true } } } },
+        subscriber: {
+          select: { pushDevices: { select: { token: true, lang: true } } },
+        },
       },
     });
     const data: PostPushData = { type: 'new_post', postId: post.id };
@@ -157,7 +164,13 @@ export class NotificationsService
         s.subscriber.pushDevices.map((d) => ({
           to: d.token,
           title: cut(post.creator.displayName),
-          body: cut(`Новый пост: ${post.title || 'без названия'}`),
+          body: cut(
+            translate(
+              asLang(d.lang),
+              'Новый пост: {0}',
+              post.title || translate(asLang(d.lang), 'без названия'),
+            ),
+          ),
           data,
           sound: 'default' as const,
           channelId: 'new-posts',
@@ -192,7 +205,7 @@ export class NotificationsService
       select: {
         notifyPush: true,
         deletedAt: true,
-        pushDevices: { select: { token: true } },
+        pushDevices: { select: { token: true, lang: true } },
       },
     });
     if (!user || user.deletedAt || !user.notifyPush) return 0;
@@ -204,7 +217,13 @@ export class NotificationsService
     return this.sendAll(
       user.pushDevices.map((d) => ({
         to: d.token,
-        title: cut(`${reply.fromName} ответил(а) на ваш комментарий`),
+        title: cut(
+          translate(
+            asLang(d.lang),
+            '{0} ответил(а) на ваш комментарий',
+            reply.fromName,
+          ),
+        ),
         body: cut(reply.body),
         data,
         sound: 'default' as const,
@@ -295,11 +314,21 @@ export class NotificationsService
   // ---------- Устройства ----------
 
   /** Токен мог принадлежать другому аккаунту на этом телефоне: переносим на текущего. */
-  async registerDevice(viewer: Viewer, token: string, platform: PushPlatform) {
+  async registerDevice(
+    viewer: Viewer,
+    token: string,
+    platform: PushPlatform,
+    lang: Lang = 'ru',
+  ) {
     await this.db.pushDevice.upsert({
       where: { token },
-      create: { token, platform, userId: viewer.userId },
-      update: { userId: viewer.userId, platform, lastSeenAt: new Date() },
+      create: { token, platform, lang, userId: viewer.userId },
+      update: {
+        userId: viewer.userId,
+        platform,
+        lang,
+        lastSeenAt: new Date(),
+      },
     });
     return { ok: true };
   }

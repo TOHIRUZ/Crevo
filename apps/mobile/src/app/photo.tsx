@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -20,7 +21,7 @@ export default function PhotoScreen() {
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Закрыть"
+        accessibilityLabel={t('Закрыть')}
         onPress={close}
         style={[styles.close, { top: insets.top + 8 }]}
       >

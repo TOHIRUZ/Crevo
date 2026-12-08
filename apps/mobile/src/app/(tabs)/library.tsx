@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -104,13 +105,19 @@ export default function LibraryScreen() {
         >
           <Ionicons name="download-outline" size={22} color={c.brand} />
           <View style={{ flex: 1 }}>
-            <Text style={[styles.title, { color: c.text }]}>Скачанные</Text>
+            <Text style={[styles.title, { color: c.text }]}>
+              {t('Скачанные')}
+            </Text>
             <Text style={{ color: c.muted, fontSize: 13 }}>
               {downloads.entries.length
-                ? `${downloads.entries.length} · ${formatSize(
-                    downloads.entries.reduce((n, e) => n + e.sizeBytes, 0),
-                  )} · смотреть без интернета`
-                : 'Смотрите без интернета'}
+                ? t(
+                    '{0} · {1} · смотреть без интернета',
+                    downloads.entries.length,
+                    formatSize(
+                      downloads.entries.reduce((n, e) => n + e.sizeBytes, 0),
+                    ),
+                  )
+                : t('Смотрите без интернета')}
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={c.muted} />
@@ -125,8 +132,10 @@ export default function LibraryScreen() {
               onPress={() => router.push(`/library/${s.key}`)}
             >
               <Ionicons name={s.icon} size={22} color={c.brand} />
-              <Text style={[styles.title, { color: c.text }]}>{s.title}</Text>
-              <Text style={[styles.all, { color: c.brand }]}>Все</Text>
+              <Text style={[styles.title, { color: c.text }]}>
+                {t(s.title)}
+              </Text>
+              <Text style={[styles.all, { color: c.brand }]}>{t('Все')}</Text>
             </Pressable>
             {items === undefined ? null : items && items.length ? (
               <ScrollView
@@ -139,7 +148,9 @@ export default function LibraryScreen() {
                 ))}
               </ScrollView>
             ) : (
-              <Text style={[styles.empty, { color: c.muted }]}>{s.empty}</Text>
+              <Text style={[styles.empty, { color: c.muted }]}>
+                {t(s.empty)}
+              </Text>
             )}
           </View>
         );

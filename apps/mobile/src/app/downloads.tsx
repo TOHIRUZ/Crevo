@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { Alert, FlatList, Text, View } from 'react-native';
@@ -19,8 +20,8 @@ export default function DownloadsScreen() {
   if (!supported)
     return (
       <Message
-        title="Скачивание недоступно"
-        text="Скачивать видео можно в приложении на телефоне."
+        title={t('Скачивание недоступно')}
+        text={t('Скачивать видео можно в приложении на телефоне.')}
       />
     );
 
@@ -41,7 +42,7 @@ export default function DownloadsScreen() {
               paddingBottom: 6,
             }}
           >
-            {entries.length} · {formatSize(total)} на телефоне
+            {t('{0} · {1} на телефоне', entries.length, formatSize(total))}
           </Text>
         ) : undefined
       }
@@ -50,10 +51,10 @@ export default function DownloadsScreen() {
           entry={item}
           onOpen={() => router.push(`/offline/${item.postId}`)}
           onDelete={() =>
-            Alert.alert('Удалить скачанное видео?', item.title, [
-              { text: 'Отмена', style: 'cancel' },
+            Alert.alert(t('Удалить скачанное видео?'), item.title, [
+              { text: t('Отмена'), style: 'cancel' },
               {
-                text: 'Удалить',
+                text: t('Удалить'),
                 style: 'destructive',
                 onPress: () => void remove(item.postId),
               },
@@ -64,8 +65,10 @@ export default function DownloadsScreen() {
       ListEmptyComponent={
         <View style={{ paddingTop: 40 }}>
           <Message
-            title="Нет скачанных видео"
-            text="Нажмите «Скачать» под видео, чтобы смотреть его без интернета."
+            title={t('Нет скачанных видео')}
+            text={t(
+              'Нажмите «Скачать» под видео, чтобы смотреть его без интернета.',
+            )}
           />
         </View>
       }

@@ -1,3 +1,5 @@
+import { LANG_NAMES, LANGS } from '@crevo/shared';
+import { t, useLang } from '../../lib/i18n';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -23,7 +25,7 @@ export default function AccountScreen() {
         <Text style={{ color: c.muted, fontSize: 15 }}>{me.user.email}</Text>
         {me.creatorProfile ? (
           <Text style={{ color: c.muted, fontSize: 15 }}>
-            Страница автора: @{me.creatorProfile.handle}
+            {t('Страница автора: @{0}', me.creatorProfile.handle)}
           </Text>
         ) : null}
       </View>
@@ -34,21 +36,22 @@ export default function AccountScreen() {
         ]}
       >
         <Text style={{ color: c.text, fontSize: 15, lineHeight: 21 }}>
-          Один аккаунт для приложения и сайта crevo.uz.
+          {t('Один аккаунт для приложения и сайта crevo.uz.')}
         </Text>
       </View>
       <Button
-        title="Мои подписки"
+        title={t('Мои подписки')}
         variant="secondary"
         onPress={() => router.push('/subscriptions')}
       />
+      <LangPicker />
       <Button
-        title="Уведомления"
+        title={t('Уведомления')}
         variant="secondary"
         onPress={() => router.push('/notifications')}
       />
       <Button
-        title="Выйти"
+        title={t('Выйти')}
         variant="secondary"
         onPress={() => void signOut()}
       />
@@ -64,7 +67,7 @@ export default function AccountScreen() {
             textDecorationLine: 'underline',
           }}
         >
-          Удалить аккаунт
+          {t('Удалить аккаунт')}
         </Text>
       </Pressable>
       <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center' }}>
@@ -74,7 +77,49 @@ export default function AccountScreen() {
   );
 }
 
+/** Язык приложения: Русский / O'zbekcha. */
+function LangPicker() {
+  const c = useColors();
+  const { lang, setLang } = useLang();
+  return (
+    <View style={[styles.langRow, { borderColor: c.line }]}>
+      {LANGS.map((l) => (
+        <Pressable
+          key={l}
+          onPress={() => setLang(l)}
+          accessibilityRole="button"
+          accessibilityState={{ selected: l === lang }}
+          style={[styles.langBtn, l === lang && { backgroundColor: c.brand }]}
+        >
+          <Text
+            style={{
+              color: l === lang ? c.onBrand : c.text,
+              fontWeight: '700',
+              fontSize: 15,
+            }}
+          >
+            {LANG_NAMES[l]}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  langRow: {
+    flexDirection: 'row',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 4,
+    gap: 4,
+  },
+  langBtn: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderRadius: 9,
+  },
   wrap: {
     padding: 20,
     gap: 20,

@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { MediaView } from '@crevo/shared';
@@ -14,12 +15,19 @@ export default function OfflineWatch() {
   const entry = entries.find((e) => e.postId === id);
 
   if (!entry)
-    return <Message title="Видео не найдено" text="Его удалили с телефона." />;
+    return (
+      <Message
+        title={t('Видео не найдено')}
+        text={t('Его удалили с телефона.')}
+      />
+    );
   if (isExpired(entry))
     return (
       <Message
-        title="Срок просмотра без интернета истёк"
-        text="Подключитесь к интернету: приложение проверит подписку и продлит срок."
+        title={t('Срок просмотра без интернета истёк')}
+        text={t(
+          'Подключитесь к интернету: приложение проверит подписку и продлит срок.',
+        )}
       />
     );
 
@@ -61,7 +69,7 @@ export default function OfflineWatch() {
       <View style={styles.info}>
         <Text style={[styles.title, { color: c.text }]}>{entry.title}</Text>
         <Text style={{ color: c.muted, fontSize: 14 }}>
-          {entry.creator.displayName} · скачано на телефон
+          {t('{0} · скачано на телефон', entry.creator.displayName)}
         </Text>
       </View>
     </ScrollView>

@@ -1,0 +1,26 @@
+'use client';
+
+import { useT } from '../../../lib/i18n';
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import s from './studio.module.css';
+
+/** Раскладка кабинета автора: шапка и широкая колонка под посты. */
+export function StudioShell({ children }: { children: ReactNode }) {
+  const t = useT();
+  return (
+    <div className={s.page}>
+      <header className={s.top}>
+        <Link href="/" className={s.logo}>
+          <span className={s.mark}>C</span>Crevo
+        </Link>
+        <nav className={s.nav}>
+          <Link href="/studio">{t('Публикации')}</Link>
+          <Link href="/studio/earnings">{t('Доходы')}</Link>
+          <Link href="/account">{t('Кабинет')}</Link>
+        </nav>
+      </header>
+      <main className={s.main}>{children}</main>
+    </div>
+  );
+}

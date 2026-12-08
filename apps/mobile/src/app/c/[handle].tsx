@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
@@ -52,14 +53,17 @@ export default function CreatorScreen() {
   if (error instanceof ApiRequestError && error.status === 404) {
     return (
       <Message
-        title="Автор не найден"
-        text={`Страницы @${handle} нет или она удалена.`}
+        title={t('Автор не найден')}
+        text={t('Страницы @{0} нет или она удалена.', handle)}
       />
     );
   }
   if (error)
     return (
-      <Message title="Не удалось открыть страницу" text={errorText(error)} />
+      <Message
+        title={t('Не удалось открыть страницу')}
+        text={errorText(error)}
+      />
     );
   if (!creator) return <Loading />;
 
@@ -137,9 +141,9 @@ export default function CreatorScreen() {
                   @{creator.handle} · {creator.subscriberCount}{' '}
                   {plural(
                     creator.subscriberCount,
-                    'подписчик',
-                    'подписчика',
-                    'подписчиков',
+                    t('подписчик'),
+                    t('подписчика'),
+                    t('подписчиков'),
                   )}
                 </Text>
                 {creator.bio ? (
@@ -148,11 +152,11 @@ export default function CreatorScreen() {
                   </Text>
                 ) : null}
                 {creator.viewer?.isOwner ? (
-                  <Pill text="Это ваша страница" />
+                  <Pill text={t('Это ваша страница')} />
                 ) : sub && isEntitled(sub) ? (
                   <View style={styles.subRow}>
                     <Pill
-                      text={`Вы подписаны · «${sub.tier.title}»`}
+                      text={t('Вы подписаны · «{0}»', sub.tier.title)}
                       sub={subscriptionStatusText(sub)}
                     />
                     <Bell
@@ -183,8 +187,8 @@ export default function CreatorScreen() {
             <Loading />
           ) : (
             <Message
-              title="Постов пока нет"
-              text="Автор ещё ничего не опубликовал."
+              title={t('Постов пока нет')}
+              text={t('Автор ещё ничего не опубликовал.')}
             />
           )
         }
@@ -206,7 +210,7 @@ function Bell({
     <Pressable
       accessibilityRole="switch"
       accessibilityState={{ checked: on }}
-      accessibilityLabel="Уведомления о новых постах"
+      accessibilityLabel={t('Уведомления о новых постах')}
       onPress={() => onToggle(!on)}
       hitSlop={8}
       style={[

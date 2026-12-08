@@ -3,6 +3,7 @@ import type { PostView } from '@crevo/shared';
 import { creatorPath, type CreatorRef } from '../../lib/api';
 import { mediaSummary } from '../studio/format';
 import { Avatar } from './Avatar';
+import { PostActions } from './PostActions';
 import s from './post.module.css';
 import { VideoPlayer } from './VideoPlayer';
 
@@ -95,6 +96,7 @@ export function PostCard({ post, handle, creator }: Props) {
           )}
         </>
       )}
+      <PostActions post={post} />
     </article>
   );
 }

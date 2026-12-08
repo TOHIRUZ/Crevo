@@ -14,7 +14,7 @@ import { api, type FeedItem, type Page } from '../../lib/api';
 import { useColors } from '../../lib/theme';
 
 type Shelf = {
-  key: 'continue' | 'later' | 'history';
+  key: 'new' | 'continue' | 'later' | 'history';
   title: string;
   icon: React.ComponentProps<typeof Ionicons>['name'];
   path: string;
@@ -22,6 +22,14 @@ type Shelf = {
 };
 
 export const SHELVES: Shelf[] = [
+  {
+    key: 'new',
+    title: 'Новые видео',
+    icon: 'sparkles-outline',
+    path: '/me/new',
+    empty:
+      'Здесь появятся свежие видео ваших авторов, которые вы ещё не смотрели.',
+  },
   {
     key: 'continue',
     title: 'Продолжить просмотр',

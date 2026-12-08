@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, errorText } from '../../lib/api';
 import type { WatchItem } from '../_watch/format';
-import { HomeIcon, ResumeIcon, SearchIcon } from '../_watch/icons';
+import { HomeIcon, ResumeIcon, SearchIcon, SparkIcon } from '../_watch/icons';
 import { Empty, LoadMore, SkeletonGrid } from '../_watch/Lists';
 import { useSignedIn } from '../_watch/session';
 import { usePaged } from '../_watch/usePaged';
@@ -36,12 +36,16 @@ export function Browse() {
   const list = usePaged(signedIn === null ? null : `/explore${qs ? `?${qs}` : ''}`);
 
   const [resume, setResume] = useState<WatchItem[]>([]);
+  const [fresh, setFresh] = useState<WatchItem[]>([]);
   const showResume = signedIn === true && !q && !kind;
   useEffect(() => {
     if (!showResume) return;
     let cancelled = false;
     api<{ items: WatchItem[] }>('/me/continue?limit=4', { auth: true })
       .then((r) => !cancelled && setResume(r.items))
+      .catch(() => undefined);
+    api<{ items: WatchItem[] }>('/me/new?limit=4', { auth: true })
+      .then((r) => !cancelled && setFresh(r.items))
       .catch(() => undefined);
     return () => {
       cancelled = true;
@@ -70,6 +74,23 @@ export function Browse() {
         <div className={p.heading}>
           <h1>Результаты по запросу «{q}»</h1>
         </div>
+      )}
+
+      {showResume && fresh.length > 0 && (
+        <section className={p.shelf}>
+          <div className={p.heading}>
+            <span className={p.headingIcon}>
+              <SparkIcon size={22} />
+            </span>
+            <h2>Новые видео от ваших авторов</h2>
+            <Link href="/new">Все</Link>
+          </div>
+          <div className={c.shelfGrid}>
+            {fresh.map((post) => (
+              <VideoCard key={post.id} post={post} />
+            ))}
+          </div>
+        </section>
       )}
 
       {showResume && resume.length > 0 && (

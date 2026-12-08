@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { PostView } from '@crevo/shared';
-import { audienceText, formatDuration, gradientFor, postKind, progressFraction } from './format';
+import { audienceText, formatDuration, gradientFor, isNew, postKind, progressFraction } from './format';
 import { LockIcon, PhotoIcon, TextIcon } from './icons';
 import c from './cards.module.css';
 
@@ -64,6 +64,7 @@ export function Thumb({ post, size = 'md' }: { post: PostView; size?: 'sm' | 'md
   return (
     <div className={`${c.thumb} ${size === 'sm' ? c.thumbSm : ''}`}>
       {visual}
+      {isNew(post) && <span className={c.newBadge}>Новое</span>}
       <div className={c.thumbBadges}>
         {kind === 'video' && duration ? (
           <span className={c.badge}>{formatDuration(duration)}</span>

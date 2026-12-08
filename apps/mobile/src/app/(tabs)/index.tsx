@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
   FlatList,
@@ -27,11 +28,15 @@ export default function HomeScreen() {
   const [kind, setKind] = useState('');
   const list = usePaged<FeedItem>(kind ? `/explore?kind=${kind}` : '/explore');
   const [resume, setResume] = useState<FeedItem[]>([]);
+  const [fresh, setFresh] = useState<FeedItem[]>([]);
 
   useEffect(() => {
     api<{ items: FeedItem[] }>('/me/continue?limit=8')
       .then((r) => setResume(r.items))
       .catch(() => setResume([]));
+    api<{ items: FeedItem[] }>('/me/new?limit=8')
+      .then((r) => setFresh(r.items))
+      .catch(() => setFresh([]));
   }, [list.refreshing]);
 
   if (list.items === null && !list.error) return <Loading />;
@@ -87,6 +92,28 @@ export default function HomeScreen() {
             })}
           </ScrollView>
           {list.error ? <ErrorBox text={errorText(list.error)} /> : null}
+          {!kind && fresh.length > 0 && (
+            <View style={[styles.shelf, { borderBottomColor: c.line }]}>
+              <Pressable
+                onPress={() => router.push('/library/new')}
+                style={styles.shelfHead}
+              >
+                <Text style={[styles.shelfTitle, { color: c.text }]}>
+                  Новые видео
+                </Text>
+                <Text style={{ color: c.brand, fontWeight: '700' }}>Все</Text>
+              </Pressable>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 12, paddingHorizontal: 12 }}
+              >
+                {fresh.map((p) => (
+                  <VideoCard key={p.id} post={p} layout="shelf" />
+                ))}
+              </ScrollView>
+            </View>
+          )}
           {!kind && resume.length > 0 && (
             <View style={[styles.shelf, { borderBottomColor: c.line }]}>
               <Text style={[styles.shelfTitle, { color: c.text }]}>
@@ -135,5 +162,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   shelf: { paddingBottom: 18, marginBottom: 18, borderBottomWidth: 1, gap: 12 },
+  shelfHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingRight: 12,
+  },
   shelfTitle: { fontSize: 19, fontWeight: '800', paddingHorizontal: 12 },
 });

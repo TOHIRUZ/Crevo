@@ -38,6 +38,7 @@
 .navItem:hover { background: var(--surface-alt); }
 .navActive { background: color-mix(in srgb, var(--brand) 11%, transparent); color: var(--brand); font-weight: 700; }
 .navActive:hover { background: color-mix(in srgb, var(--brand) 15%, transparent); }
+.navCount { margin-left: auto; min-width: 22px; height: 20px; padding: 0 6px; display: grid; place-items: center; border-radius: 99px; font-size: 11.5px; font-weight: 800; color: #fff; background: var(--brand-gradient); }
 .navText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .navHeading { padding: 6px 12px 4px; font-size: 15px; font-weight: 800; }
 .sep { height: 1px; margin: 10px 4px; background: var(--line); }

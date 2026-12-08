@@ -14,6 +14,7 @@ import {
   MenuIcon,
   PlusIcon,
   ResumeIcon,
+  SparkIcon,
   SearchIcon,
   StudioIcon,
   SubsIcon,
@@ -25,6 +26,7 @@ import s from './shell.module.css';
 
 const MAIN = [
   { href: '/browse', label: 'Главная', short: 'Главная', icon: HomeIcon },
+  { href: '/new', label: 'Новое', short: 'Новое', icon: SparkIcon },
   { href: '/feed', label: 'Подписки', short: 'Подписки', icon: SubsIcon },
 ];
 const LIBRARY = [
@@ -83,7 +85,7 @@ function Shell({ children }: { children: ReactNode }) {
   const nav = (
     <nav className={s.navList} aria-label="Разделы">
       {MAIN.map((item) => (
-        <NavItem key={item.href} {...item} active={isActive(item.href)} />
+        <NavItem key={item.href} {...item} active={isActive(item.href)} count={item.href === '/new' ? session?.newCount : undefined} />
       ))}
       <div className={s.sep} />
       <div className={s.navHeading}>Вы</div>
@@ -201,11 +203,12 @@ function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-function NavItem({ href, label, icon: I, active }: { href: string; label: string; icon: typeof HomeIcon; active: boolean }) {
+function NavItem({ href, label, icon: I, active, count }: { href: string; label: string; icon: typeof HomeIcon; active: boolean; count?: number }) {
   return (
     <Link href={href} className={`${s.navItem} ${active ? s.navActive : ''}`} aria-current={active ? 'page' : undefined}>
       <I size={22} />
       <span className={s.navText}>{label}</span>
+      {count ? <span className={s.navCount}>{count > 50 ? '50+' : count}</span> : null}
     </Link>
   );
 }

@@ -6,6 +6,7 @@ import {
   audienceText,
   coverColor,
   formatDuration,
+  isNew,
   postKind,
   progressFraction,
 } from '../lib/format';
@@ -75,6 +76,11 @@ export function Thumb({
           </Text>
         </View>
       )}
+      {isNew(post) && (
+        <Text style={[styles.newBadge, small && styles.newBadgeSmall]}>
+          НОВОЕ
+        </Text>
+      )}
       <View style={styles.badges}>
         {kind === 'video' && duration ? (
           <Text style={styles.badge}>{formatDuration(duration)}</Text>
@@ -137,6 +143,20 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(8,6,14,0.82)',
     fontVariant: ['tabular-nums'],
   },
+  newBadge: {
+    position: 'absolute',
+    left: 6,
+    top: 6,
+    color: '#fff',
+    fontSize: 11,
+    fontWeight: '800',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 5,
+    overflow: 'hidden',
+    backgroundColor: '#d6337a',
+  },
+  newBadgeSmall: { fontSize: 9, left: 4, top: 4, paddingHorizontal: 4 },
   progress: {
     position: 'absolute',
     left: 0,

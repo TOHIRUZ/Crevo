@@ -7,7 +7,7 @@ import { api, getToken, type MeResult, type MySubscription } from '../../lib/api
  * Кто смотрит: вход, профиль и действующие подписки (для бокового меню).
  * Загружается один раз на вкладку и переживает переходы между страницами.
  */
-export type Session = { me: MeResult; subs: MySubscription[] };
+export type Session = { me: MeResult; subs: MySubscription[]; newCount: number };
 
 let cache: { token: string; promise: Promise<Session> } | null = null;
 
@@ -15,9 +15,11 @@ export const entitled = (sub: MySubscription) => sub.status !== 'expired' && new
 
 function load(token: string) {
   if (cache?.token !== token) {
-    const promise = Promise.all([api<MeResult>('/me', { auth: true }), api<MySubscription[]>('/me/subscriptions', { auth: true })]).then(
-      ([me, subs]) => ({ me, subs: subs.filter(entitled) }),
-    );
+    const promise = Promise.all([
+      api<MeResult>('/me', { auth: true }),
+      api<MySubscription[]>('/me/subscriptions', { auth: true }),
+      api<{ items: unknown[] }>('/me/new?limit=60', { auth: true }).catch(() => ({ items: [] })),
+    ]).then(([me, subs, fresh]) => ({ me, subs: subs.filter(entitled), newCount: fresh.items.length }));
     // Ошибку не кешируем: следующая страница попробует снова.
     promise.catch(() => {
       if (cache?.promise === promise) cache = null;

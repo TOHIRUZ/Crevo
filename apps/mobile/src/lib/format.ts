@@ -111,6 +111,15 @@ export function postKind(post: PostView): 'video' | 'photo' | 'text' {
   return 'text';
 }
 
+/** Метка «Новое»: вышло за последние 3 дня, а зритель ещё не открывал. */
+export function isNew(post: PostView, now = Date.now()) {
+  return (
+    !post.locked &&
+    !post.stats.myProgress &&
+    now - new Date(post.publishedAt).getTime() < 3 * 86_400_000
+  );
+}
+
 /** Доля просмотренного (0..1) для полоски на обложке. */
 export function progressFraction(post: PostView) {
   const p = post.stats.myProgress;

@@ -41,6 +41,16 @@ export class WatchController {
     return this.watch.continueWatching(viewer, limit);
   }
 
+  /** «Новое»: непросмотренные свежие видео авторов из подписок. */
+  @Get('me/new')
+  newVideos(
+    @CurrentViewer() viewer: Viewer,
+    @Query('cursor') cursor?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.watch.newVideos(viewer, cursor, limit);
+  }
+
   @Get('me/history')
   history(
     @CurrentViewer() viewer: Viewer,

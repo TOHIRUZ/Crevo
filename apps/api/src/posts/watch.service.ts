@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { WatchProgressInput } from '@crevo/shared';
 import { notFound } from '../common/errors.js';
-import type { Viewer } from '../domain/access.js';
+import { type Viewer, isSubscriptionEntitled } from '../domain/access.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EngagementService } from './engagement.service.js';
 import {
@@ -14,6 +14,9 @@ const postWithCreator = {
   ...postInclude,
   creator: { select: creatorRefSelect },
 } as const;
+
+/** Сколько дней видео считается новым в разделе «Новое». ДОГАДКА. */
+export const NEW_VIDEO_DAYS = 14;
 
 /** Меньше этого с начала видео в «Продолжить просмотр» не попадает: человек только открыл. */
 export const MIN_RESUME_SEC = 5;
@@ -92,6 +95,55 @@ export class WatchService {
       now,
     );
     return { items: items.filter((p) => !p.locked) };
+  }
+
+  /**
+   * «Новое»: свежие видео авторов, на которых зритель подписан (с действующей подпиской),
+   * которые он ещё не открывал. Посты выше его тарифа приходят закрытыми.
+   */
+  async newVideos(viewer: Viewer, cursor?: string, limitRaw?: string) {
+    const limit = Math.min(Math.max(Number(limitRaw) || 24, 1), 60);
+    const now = new Date();
+    const subs = await this.db.subscription.findMany({
+      where: { subscriberId: viewer.userId, status: { not: 'expired' } },
+      include: { tier: { select: { level: true } } },
+    });
+    const creatorIds = subs
+      .filter((s) =>
+        isSubscriptionEntitled(
+          {
+            status: s.status,
+            currentPeriodEnd: s.currentPeriodEnd,
+            tierLevel: s.tier.level,
+          },
+          now,
+        ),
+      )
+      .map((s) => s.creatorId);
+    if (creatorIds.length === 0) return { items: [], nextCursor: null };
+    const since = new Date(now.getTime() - NEW_VIDEO_DAYS * 86_400_000);
+    const posts = await this.db.post.findMany({
+      where: {
+        AND: [
+          PostsService.published(now),
+          PostsService.kindFilter('video'),
+          {
+            creatorId: { in: creatorIds },
+            publishedAt: { gte: since },
+            watchProgress: { none: { userId: viewer.userId } },
+          },
+        ],
+      },
+      include: postWithCreator,
+      orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    });
+    const page = posts.slice(0, limit);
+    return {
+      items: await this.posts.renderMany(viewer, page, now),
+      nextCursor: posts.length > limit ? page[page.length - 1].id : null,
+    };
   }
 
   async history(viewer: Viewer, cursor?: string, limitRaw?: string) {

@@ -231,3 +231,41 @@ describe('главная и «Следующее»', () => {
     expect(ids(res.body)).toEqual([lockedId]);
   });
 });
+
+describe('«Новое»', () => {
+  it('свежие видео из подписок, пока зритель их не открыл', async () => {
+    const { author, fan, stranger } = await setup();
+    const up = await call('post', '/media/uploads', author, {
+      kind: 'video',
+      contentType: 'video/mp4',
+      sizeBytes: 4,
+      fileName: 'a.mp4',
+    });
+    await request(app.getHttpServer())
+      .put(
+        new URL(up.body.upload.url).pathname +
+          new URL(up.body.upload.url).search,
+      )
+      .set(up.body.upload.headers)
+      .send(Buffer.from('test'));
+    await call('post', `/media/${up.body.media.id}/complete`, author);
+    const video = await call('post', '/posts', author, {
+      title: 'Видео',
+      body: '',
+      visibility: 'subscribers',
+      mediaIds: [up.body.media.id],
+    });
+    expect(video.status).toBe(201);
+
+    let res = await call('get', '/me/new', fan);
+    expect(ids(res.body)).toEqual([video.body.id]);
+    res = await call('get', '/me/new', stranger);
+    expect(ids(res.body)).toEqual([]);
+
+    await call('put', `/posts/${video.body.id}/progress`, fan, {
+      positionSec: 0,
+    });
+    res = await call('get', '/me/new', fan);
+    expect(ids(res.body)).toEqual([]);
+  });
+});

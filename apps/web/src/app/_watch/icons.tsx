@@ -32,6 +32,12 @@ export const ResumeIcon = (p: P) => (
     <path d="M10 8.5v7l5.5-3.5L10 8.5Z" />
   </Icon>
 );
+export const SparkIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M12 3.5 13.9 9l5.6 1.9-5.6 1.9L12 18.5l-1.9-5.7L4.5 10.9 10.1 9 12 3.5Z" />
+    <path d="M19 16.5v4M17 18.5h4" />
+  </Icon>
+);
 export const ClockIcon = (p: P) => (
   <Icon {...p}>
     <circle cx="12" cy="12" r="9" />

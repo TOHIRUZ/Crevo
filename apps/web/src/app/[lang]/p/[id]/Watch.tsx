@@ -1,7 +1,7 @@
 'use client';
 
 import type { Translate } from '@crevo/shared';
-import { useT, intlLocale } from '../../../../lib/i18n';
+import { useT, fmtDate } from '../../../../lib/i18n';
 import Link from 'next/link';
 import { use, useCallback, useEffect, useRef, useState } from 'react';
 import type { PostView } from '@crevo/shared';
@@ -195,7 +195,7 @@ function Primary({
     setTimeout(() => setCopied(false), 2000);
   }
 
-  const date = new Date(post.publishedAt).toLocaleDateString(intlLocale(), {
+  const date = fmtDate(new Date(post.publishedAt), {
     day: 'numeric',
     month: 'long',
     year: 'numeric',

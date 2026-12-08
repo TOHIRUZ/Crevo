@@ -1,6 +1,6 @@
 'use client';
 
-import { useT, intlLocale } from '../../../../lib/i18n';
+import { useT, fmtDate } from '../../../../lib/i18n';
 import Link from 'next/link';
 import { use, useCallback, useEffect, useState, type FormEvent } from 'react';
 import { addCardSchema } from '@crevo/shared';
@@ -214,9 +214,7 @@ export function Checkout({ params }: { params: Promise<{ tierId: string }> }) {
 
   if (step.kind === 'done') {
     const end = step.result.subscription
-      ? new Date(step.result.subscription.currentPeriodEnd).toLocaleDateString(
-          intlLocale(),
-        )
+      ? fmtDate(new Date(step.result.subscription.currentPeriodEnd))
       : null;
     return (
       <div className={c.done}>

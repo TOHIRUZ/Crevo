@@ -1,4 +1,4 @@
-import { intlLocale } from '../../../../lib/i18n';
+import { fmtDate } from '../../../../lib/i18n';
 import type { PayoutStatus } from '@crevo/shared';
 import e from './earnings.module.css';
 
@@ -21,7 +21,7 @@ export const payoutStatusClass = (s: PayoutStatus) =>
         : e.wait;
 
 export const shortDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(intlLocale(), {
+  fmtDate(new Date(iso), {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -29,11 +29,11 @@ export const shortDate = (iso: string) =>
 
 /** 2026-12 -> «декабрь 2026 г.» */
 export const monthLabel = (ym: string) =>
-  new Intl.DateTimeFormat(intlLocale(), {
+  fmtDate(new Date(`${ym}-01T00:00:00Z`), {
     month: 'long',
     year: 'numeric',
     timeZone: 'UTC',
-  }).format(new Date(`${ym}-01T00:00:00Z`));
+  });
 
 /** «150 000» или «150000,50» -> тийины; null, если не число. */
 export function parseSum(input: string): number | null {

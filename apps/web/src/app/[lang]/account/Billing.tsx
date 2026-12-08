@@ -1,6 +1,6 @@
 'use client';
 
-import { useT, intlLocale } from '../../../lib/i18n';
+import { useT, fmtDate } from '../../../lib/i18n';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import {
@@ -21,7 +21,7 @@ const statusLabels: Record<MySubscription['status'], string> = {
   expired: 'Закончилась',
 };
 
-const date = (iso: string) => new Date(iso).toLocaleDateString(intlLocale());
+const date = (iso: string) => fmtDate(new Date(iso));
 
 /** Подписки и привязанные карты в кабинете. */
 export function Billing() {

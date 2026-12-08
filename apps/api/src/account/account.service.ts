@@ -1,4 +1,5 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
+import { recordSubscriptionEvents } from '../analytics/subscription-events.js';
 import { verifyPassword } from '../auth/password.js';
 import { ApiError, conflict } from '../common/errors.js';
 import type { Viewer } from '../domain/access.js';
@@ -78,10 +79,15 @@ export class AccountService {
         currentPeriodEnd: now,
         paymentMethodId: null,
       };
+      const leaving = await tx.subscription.findMany({
+        where: { subscriberId: user.id, status: { not: 'expired' } },
+        select: { creatorId: true, subscriberId: true },
+      });
       await tx.subscription.updateMany({
         where: { subscriberId: user.id, status: { not: 'expired' } },
         data: ended,
       });
+      await recordSubscriptionEvents(tx, leaving, 'ended', now);
       // Карты могли остаться, если провайдер не ответил: у себя всё равно отключаем.
       await tx.paymentMethod.updateMany({
         where: { userId: user.id, removedAt: null },

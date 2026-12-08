@@ -3,7 +3,9 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import {
   DEFAULT_LANG,
-  INTL_LOCALE,
+  NUMBER_LOCALE,
+  type DateFormat,
+  formatDate,
   type Lang,
   type Translate,
   translate,
@@ -20,7 +22,11 @@ const LangContext = createContext<Lang>(DEFAULT_LANG);
 let current: Lang = DEFAULT_LANG;
 export const t: Translate = (text, ...args) =>
   translate(current, text, ...args);
-export const intlLocale = () => INTL_LOCALE[current];
+/** Локаль Intl для чисел (тысячи через пробел). Даты: fmtDate. */
+export const intlLocale = () => NUMBER_LOCALE[current];
+/** Дата на языке интерфейса: fmtDate(date, { day: 'numeric', month: 'long' }). */
+export const fmtDate = (date: Date | string, f?: DateFormat) =>
+  formatDate(current, typeof date === 'string' ? new Date(date) : date, f);
 /** Язык на странице один и меняется только перезагрузкой, поэтому запись при рендере безопасна. */
 function setCurrentLang(lang: Lang) {
   current = lang;

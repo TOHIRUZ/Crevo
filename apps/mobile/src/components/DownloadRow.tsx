@@ -1,4 +1,4 @@
-import { t, intlLocale } from '../lib/i18n';
+import { t, fmtDate } from '../lib/i18n';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -7,7 +7,7 @@ import { formatDuration } from '../lib/format';
 import { useColors } from '../lib/theme';
 
 const until = (iso: string) =>
-  new Date(iso).toLocaleDateString(intlLocale(), {
+  fmtDate(new Date(iso), {
     day: 'numeric',
     month: 'long',
   });

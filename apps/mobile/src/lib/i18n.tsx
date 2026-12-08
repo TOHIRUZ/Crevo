@@ -12,7 +12,9 @@ import {
 import { Platform } from 'react-native';
 import {
   DEFAULT_LANG,
-  INTL_LOCALE,
+  NUMBER_LOCALE,
+  type DateFormat,
+  formatDate,
   isLang,
   type Lang,
   type Translate,
@@ -26,7 +28,11 @@ import {
 let current: Lang = DEFAULT_LANG;
 export const t: Translate = (text, ...args) =>
   translate(current, text, ...args);
-export const intlLocale = () => INTL_LOCALE[current];
+/** Локаль Intl для чисел (тысячи через пробел). Даты: fmtDate. */
+export const intlLocale = () => NUMBER_LOCALE[current];
+/** Дата на языке интерфейса: fmtDate(date, { day: 'numeric', month: 'long' }). */
+export const fmtDate = (date: Date | string, f?: DateFormat) =>
+  formatDate(current, typeof date === 'string' ? new Date(date) : date, f);
 export const currentLang = () => current;
 
 const KEY = 'crevo.lang';

@@ -1,6 +1,7 @@
 // Жизненный цикл подписки: оформление, смена тарифа, отмена, возобновление, продление, сверка платежей.
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { CardProvider } from '@crevo/shared';
+import { recordSubscriptionEvents } from '../analytics/subscription-events.js';
 import { ApiError, badRequest, conflict, notFound } from '../common/errors.js';
 import {
   DAY_MS,
@@ -226,11 +227,23 @@ export class SubscriptionsService {
       reconciled: 0,
     };
 
-    const canceled = await this.db.subscription.updateMany({
+    const ending = await this.db.subscription.findMany({
       where: { status: 'canceled', currentPeriodEnd: { lte: now } },
-      data: { status: 'expired' },
+      select: { id: true, creatorId: true, subscriberId: true },
     });
-    result.expired += canceled.count;
+    if (ending.length > 0) {
+      await this.db.$transaction(async (tx) => {
+        const canceled = await tx.subscription.updateMany({
+          where: {
+            id: { in: ending.map((s) => s.id) },
+            status: 'canceled',
+          },
+          data: { status: 'expired' },
+        });
+        result.expired += canceled.count;
+        await recordSubscriptionEvents(tx, ending, 'ended', now);
+      });
+    }
 
     const stale = await this.db.payment.findMany({
       where: {
@@ -389,6 +402,7 @@ export class SubscriptionsService {
           update: data,
         });
         subscriptionId = sub.id;
+        await recordSubscriptionEvents(tx, [sub], 'started', now);
         await tx.payment.update({
           where: { id: payment.id },
           data: { subscriptionId },
@@ -420,6 +434,8 @@ export class SubscriptionsService {
             where: { id: current.id },
             data: { status: graceOver ? 'expired' : 'past_due' },
           });
+          if (graceOver)
+            await recordSubscriptionEvents(tx, [current], 'ended', now);
         }
       }
 

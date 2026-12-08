@@ -1,4 +1,4 @@
-import { t, intlLocale } from '../../../lib/i18n';
+import { t, fmtDate } from '../../../lib/i18n';
 import type { PostView } from '@crevo/shared';
 import type { CreatorRef } from '../../../lib/api';
 
@@ -123,10 +123,10 @@ export function dayLabel(iso: string, now = new Date()) {
   if (diff === 0) return t('Сегодня');
   if (diff === 1) return t('Вчера');
   if (diff < 7)
-    return d
-      .toLocaleDateString(intlLocale(), { weekday: 'long' })
-      .replace(/^./, (c) => c.toUpperCase());
-  return d.toLocaleDateString(intlLocale(), {
+    return fmtDate(d, { weekday: 'long' }).replace(/^./, (c) =>
+      c.toUpperCase(),
+    );
+  return fmtDate(d, {
     day: 'numeric',
     month: 'long',
     ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),

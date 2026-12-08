@@ -43,23 +43,23 @@ enum PaymentProvider {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
+  id           String    @id @default(cuid())
+  email        String    @unique
   passwordHash String
   displayName  String
-  role         Role     @default(subscriber)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  role         Role      @default(subscriber)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
   /// Аккаунт удалён по просьбе пользователя: личные данные стёрты, вход невозможен.
   /// Строку не удаляем: на неё ссылаются платежи, которые нужно хранить для учёта.
   deletedAt    DateTime?
 
-  creatorProfile CreatorProfile?
-  subscriptions  Subscription[]
-  paymentMethods PaymentMethod[]
-  payments       Payment[]
+  creatorProfile  CreatorProfile?
+  subscriptions   Subscription[]
+  paymentMethods  PaymentMethod[]
+  payments        Payment[]
   /// Заявки на выплату, которые этот админ рассмотрел.
-  reviewedPayouts Payout[] @relation("PayoutReviewer")
+  reviewedPayouts Payout[]        @relation("PayoutReviewer")
   tvLogins        TvLogin[]
   reactions       PostReaction[]
   comments        Comment[]
@@ -69,21 +69,21 @@ model User {
   pushDevices     PushDevice[]
 
   /// Пуш-уведомления о новых постах в приложении (общий выключатель).
-  notifyPush      Boolean @default(true)
+  notifyPush Boolean @default(true)
 }
 
 model CreatorProfile {
-  id          String   @id @default(cuid())
-  userId      String   @unique
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          String    @id @default(cuid())
+  userId      String    @unique
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// Публичный адрес страницы: crevo.uz/@handle
-  handle      String   @unique
+  handle      String    @unique
   displayName String
-  bio         String   @default("")
+  bio         String    @default("")
   avatarUrl   String?
   coverUrl    String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
   /// Автор удалил аккаунт: страница и посты удалены, журнал доходов и выплат остаётся.
   deletedAt   DateTime?
 
@@ -95,6 +95,7 @@ model CreatorProfile {
   ledger        LedgerEntry[]
   payoutCards   PayoutCard[]
   payouts       Payout[]
+  subEvents     SubscriptionEvent[]
 }
 
 /// Ежемесячный тариф автора. level задаёт иерархию: подписка уровня N открывает посты уровней <= N.
@@ -197,30 +198,30 @@ enum MediaStatus {
 /// Фото (и видео в тестовом режиме без Mux) лежат в объектном хранилище по storageKey,
 /// видео в Mux: muxUploadId -> muxAssetId -> muxPlaybackId (подписанное воспроизведение).
 model Media {
-  id            String         @id @default(cuid())
-  creatorId     String
-  creator       CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
-  postId        String?
-  post          Post?          @relation(fields: [postId], references: [id], onDelete: SetNull)
+  id                   String         @id @default(cuid())
+  creatorId            String
+  creator              CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  postId               String?
+  post                 Post?          @relation(fields: [postId], references: [id], onDelete: SetNull)
   /// Порядок в посте.
-  position      Int            @default(0)
-  kind          MediaKind
-  status        MediaStatus    @default(uploading)
-  contentType   String
-  sizeBytes     BigInt
-  fileName      String         @default("")
-  storageKey    String?
-  muxUploadId   String?        @unique
-  muxAssetId    String?        @unique
-  muxPlaybackId String?
+  position             Int            @default(0)
+  kind                 MediaKind
+  status               MediaStatus    @default(uploading)
+  contentType          String
+  sizeBytes            BigInt
+  fileName             String         @default("")
+  storageKey           String?
+  muxUploadId          String?        @unique
+  muxAssetId           String?        @unique
+  muxPlaybackId        String?
   /// Готовая MP4-копия в Mux для скачивания в приложение: "720p" или "480p" (если исходник меньше 720p).
   muxDownloadRendition String?
-  width         Int?
-  height        Int?
-  durationSec   Float?
-  errorMessage  String?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  width                Int?
+  height               Int?
+  durationSec          Float?
+  errorMessage         String?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
 
   @@index([postId, position])
   @@index([creatorId, createdAt])
@@ -440,16 +441,16 @@ model PostReaction {
 /// Комментарий к посту. Писать и читать может тот, кому открыт пост.
 /// Ответы одного уровня, как на YouTube: parentId всегда указывает на комментарий верхнего уровня.
 model Comment {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   postId    String
-  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  post      Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
   authorId  String
-  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
   parentId  String?
-  parent    Comment? @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  parent    Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
   replies   Comment[] @relation("CommentReplies")
   body      String
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   likes CommentLike[]
 
@@ -476,24 +477,37 @@ model CommentLike {
  */
 model WatchProgress {
   userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   postId      String
-  post        Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
-  /** Секунда видео, на которой остановился зритель. У постов без видео 0. */
-  positionSec Float    @default(0)
-  /** Длина видео по данным плеера; null у постов без видео. */
+  post        Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  /**
+   * Секунда видео, на которой остановился зритель. У постов без видео 0.
+   */
+  positionSec Float     @default(0)
+  /**
+   * Длина видео по данным плеера; null у постов без видео.
+   */
   durationSec Float?
-  /** Досмотрел (до конца или почти): в «Продолжить просмотр» не попадает. */
-  completed   Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  /**
+   * Досмотрел (до конца или почти): в «Продолжить просмотр» не попадает.
+   */
+  completed   Boolean   @default(false)
+  /**
+   * Когда впервые досмотрел: для аналитики автора.
+   */
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   @@id([userId, postId])
   @@index([userId, updatedAt])
   @@index([postId])
+  @@index([postId, createdAt])
 }
 
-/** Список «Смотреть позже». */
+/**
+ * Список «Смотреть позже».
+ */
 model WatchLater {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -513,7 +527,9 @@ enum PushPlatform {
   web
 }
 
-/** Устройство с приложением Crevo: токен Expo Push для уведомлений. Один токен = одно устройство. */
+/**
+ * Устройство с приложением Crevo: токен Expo Push для уведомлений. Один токен = одно устройство.
+ */
 model PushDevice {
   id         String       @id @default(cuid())
   userId     String
@@ -529,3 +545,23 @@ model PushDevice {
   @@index([userId])
 }
 
+// ---------- Аналитика автора ----------
+
+enum SubscriptionEventKind {
+  started // подписчик пришёл (первая оплата или повторная подписка после окончания)
+  ended // подписка закончилась: доступа больше нет
+}
+
+/**
+ * История подписок по дням: новые и ушедшие подписчики. Записи не меняем.
+ */
+model SubscriptionEvent {
+  id           String                @id @default(cuid())
+  creatorId    String
+  creator      CreatorProfile        @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  subscriberId String
+  kind         SubscriptionEventKind
+  at           DateTime              @default(now())
+
+  @@index([creatorId, at])
+}

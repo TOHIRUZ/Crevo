@@ -1,6 +1,6 @@
 'use client';
 
-import { useT, intlLocale } from '../../../lib/i18n';
+import { useT, fmtDate } from '../../../lib/i18n';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -19,7 +19,7 @@ import s from './post.module.css';
 type CommentsPage = { items: CommentView[]; nextCursor: string | null };
 
 const timeText = (iso: string) =>
-  new Date(iso).toLocaleString(intlLocale(), {
+  fmtDate(new Date(iso), {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',

@@ -1,4 +1,4 @@
-import { t, intlLocale } from '../../../lib/i18n';
+import { t, fmtDate } from '../../../lib/i18n';
 import type { PostView } from '@crevo/shared';
 
 export const visibilityLabels = {
@@ -8,7 +8,7 @@ export const visibilityLabels = {
 } as const;
 
 export function formatDate(iso: string) {
-  return new Date(iso).toLocaleString(intlLocale(), {
+  return fmtDate(new Date(iso), {
     day: 'numeric',
     month: 'long',
     hour: '2-digit',

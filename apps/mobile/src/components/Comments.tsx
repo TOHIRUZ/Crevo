@@ -1,4 +1,4 @@
-import { t, intlLocale } from '../lib/i18n';
+import { t, fmtDate } from '../lib/i18n';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -20,7 +20,7 @@ import { api, errorText, type Page } from '../lib/api';
 import { useColors } from '../lib/theme';
 
 const timeText = (iso: string) =>
-  new Date(iso).toLocaleString(intlLocale(), {
+  fmtDate(new Date(iso), {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',

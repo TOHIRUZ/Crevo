@@ -1,6 +1,6 @@
 'use client';
 
-import { useT, intlLocale } from '../../../../lib/i18n';
+import { useT, fmtDate } from '../../../../lib/i18n';
 import Link from 'next/link';
 import { use, useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { PostView } from '@crevo/shared';
@@ -278,9 +278,7 @@ type TierProps = {
 function TierCard({ tier, mine, isOwner }: TierProps) {
   const t = useT();
   const isMine = mine?.tier.id === tier.id;
-  const until = mine
-    ? new Date(mine.currentPeriodEnd).toLocaleDateString(intlLocale())
-    : '';
+  const until = mine ? fmtDate(new Date(mine.currentPeriodEnd)) : '';
   let action: ReactNode = null;
   if (isOwner) action = null;
   else if (isMine) {

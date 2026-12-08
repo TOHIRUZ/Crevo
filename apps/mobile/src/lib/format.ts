@@ -1,10 +1,10 @@
-import { t, intlLocale } from './i18n';
+import { t, fmtDate } from './i18n';
 import type { PostView } from '@crevo/shared';
 
 export function dateText(iso: string) {
   const d = new Date(iso);
   const sameYear = d.getFullYear() === new Date().getFullYear();
-  return d.toLocaleDateString(intlLocale(), {
+  return fmtDate(d, {
     day: 'numeric',
     month: 'long',
     ...(sameYear ? {} : { year: 'numeric' }),

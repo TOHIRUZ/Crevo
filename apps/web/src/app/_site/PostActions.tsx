@@ -3,7 +3,14 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
-import { MAX_COMMENT_LENGTH, type CommentView, type PostStats, type PostView, type ReactionValue } from '@crevo/shared';
+import {
+  MAX_COMMENT_LENGTH,
+  type CommentLikeState,
+  type CommentView,
+  type PostStats,
+  type PostView,
+  type ReactionValue,
+} from '@crevo/shared';
 import { api, errorText, getToken } from '../../lib/api';
 import { Avatar } from './Avatar';
 import s from './post.module.css';
@@ -146,16 +153,6 @@ export function Comments({ post }: { post: PostView }) {
     }
   }
 
-  async function remove(id: string) {
-    try {
-      await api(`/comments/${id}`, { method: 'DELETE', auth: true });
-      setComments((prev) => prev?.filter((c) => c.id !== id) ?? null);
-      setCount((n) => Math.max(0, n - 1));
-    } catch (err) {
-      setError(errorText(err));
-    }
-  }
-
   return (
     <section className={s.comments} aria-label="Комментарии">
       <h2 className={s.commentsTitle}>
@@ -211,22 +208,15 @@ export function Comments({ post }: { post: PostView }) {
           <p className={s.commentsNote}>Пока нет комментариев. Напишите первым!</p>
         ) : (
           comments?.map((c) => (
-            <div key={c.id} className={s.comment}>
-              <Avatar name={c.author.displayName} url={null} size={36} />
-              <div className={s.commentMain}>
-                <div className={s.commentHead}>
-                  <strong>{c.author.displayName}</strong>
-                  {c.author.isPostAuthor && <span className={s.authorTag}>автор</span>}
-                  <span className={s.commentTime}>{timeText(c.createdAt)}</span>
-                  {c.canDelete && (
-                    <button type="button" className={s.commentDelete} onClick={() => void remove(c.id)}>
-                      Удалить
-                    </button>
-                  )}
-                </div>
-                <div className={s.commentBody}>{c.body}</div>
-              </div>
-            </div>
+            <CommentItem
+              key={c.id}
+              comment={c}
+              postId={post.id}
+              loggedIn={loggedIn}
+              onDeleted={() => setComments((prev) => prev?.filter((x) => x.id !== c.id) ?? null)}
+              onCount={(delta) => setCount((n) => Math.max(0, n + delta))}
+              onReplied={() => undefined}
+            />
           ))
         ))}
       {cursor && (
@@ -236,6 +226,250 @@ export function Comments({ post }: { post: PostView }) {
       )}
     </section>
   );
+}
+
+/**
+ * Комментарий с лайком, кнопкой «Ответить» и веткой ответов (один уровень, как на YouTube).
+ * Ответ на ответ уходит в ту же ветку, в начале текста подставляется @имя.
+ */
+function CommentItem({
+  comment,
+  postId,
+  loggedIn,
+  onDeleted,
+  onCount,
+  onReplied,
+  isReply,
+}: {
+  comment: CommentView;
+  postId: string;
+  loggedIn: boolean;
+  /** Комментарий удалён: убрать из списка. */
+  onDeleted: () => void;
+  /** Изменение общего счётчика комментариев поста. */
+  onCount: (delta: number) => void;
+  /** У ответа: новый ответ в ту же ветку (добавляет родитель). */
+  onReplied: (reply: CommentView) => void;
+  isReply?: boolean;
+}) {
+  const toLogin = useLoginRedirect();
+  const [like, setLike] = useState<CommentLikeState>({
+    likes: comment.likes,
+    likedByMe: comment.likedByMe,
+    likedByPostAuthor: comment.likedByPostAuthor,
+  });
+  const [replying, setReplying] = useState(false);
+  const [replyCount, setReplyCount] = useState(comment.replyCount);
+  const [replies, setReplies] = useState<CommentView[] | null>(null);
+  const [repliesCursor, setRepliesCursor] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function toggleLike() {
+    if (!loggedIn) return toLogin();
+    const liked = !like.likedByMe;
+    const before = like;
+    setLike({ ...like, likedByMe: liked, likes: like.likes + (liked ? 1 : -1) });
+    try {
+      setLike(await api<CommentLikeState>(`/comments/${comment.id}/like`, { method: 'PUT', body: { liked }, auth: true }));
+    } catch (err) {
+      setLike(before);
+      setError(errorText(err));
+    }
+  }
+
+  async function loadReplies(after: string | null) {
+    try {
+      const q = after ? `?cursor=${encodeURIComponent(after)}` : '';
+      const page = await api<CommentsPage>(`/comments/${comment.id}/replies${q}`, { auth: true });
+      setReplies((prev) => [...(after ? (prev ?? []) : []), ...page.items]);
+      setRepliesCursor(page.nextCursor);
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  async function remove() {
+    try {
+      await api(`/comments/${comment.id}`, { method: 'DELETE', auth: true });
+      onDeleted();
+      // Ответы удаляются вместе с комментарием.
+      onCount(-(1 + (isReply ? 0 : replyCount)));
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  function addReply(reply: CommentView) {
+    setReplyCount((n) => n + 1);
+    setReplies((prev) => [...(prev ?? []), reply]);
+    setOpen(true);
+    onCount(1);
+  }
+
+  return (
+    <div className={`${s.comment} ${isReply ? s.reply : ''}`}>
+      <Avatar name={comment.author.displayName} url={null} size={isReply ? 28 : 36} />
+      <div className={s.commentMain}>
+        <div className={s.commentHead}>
+          <strong>{comment.author.displayName}</strong>
+          {comment.author.isPostAuthor && <span className={s.authorTag}>автор</span>}
+          <span className={s.commentTime}>{timeText(comment.createdAt)}</span>
+          {comment.canDelete && (
+            <button type="button" className={s.commentDelete} onClick={() => void remove()}>
+              Удалить
+            </button>
+          )}
+        </div>
+        <div className={s.commentBody}>{comment.body}</div>
+        <div className={s.commentTools}>
+          <button
+            type="button"
+            className={`${s.commentLike} ${like.likedByMe ? s.commentLikeOn : ''}`}
+            onClick={() => void toggleLike()}
+            aria-pressed={like.likedByMe}
+            aria-label={`Нравится: ${like.likes}`}
+          >
+            <ThumbIcon /> {like.likes || ''}
+          </button>
+          {like.likedByPostAuthor && (
+            <span className={s.authorHeart} title="Нравится автору">
+              ♥ автору
+            </span>
+          )}
+          <button
+            type="button"
+            className={s.commentReplyBtn}
+            onClick={() => (loggedIn ? setReplying(true) : toLogin())}
+          >
+            Ответить
+          </button>
+        </div>
+        {replying && (
+          <ReplyForm
+            postId={postId}
+            parentId={comment.parentId ?? comment.id}
+            mention={isReply ? comment.author.displayName : null}
+            onCancel={() => setReplying(false)}
+            onSent={(reply) => {
+              setReplying(false);
+              // Ответ на ответ: родитель (ветка) добавит его у себя.
+              if (isReply) onReplied(reply);
+              else addReply(reply);
+            }}
+          />
+        )}
+        {error && <div className={s.actionError}>{error}</div>}
+        {!isReply && replyCount > 0 && (
+          <button
+            type="button"
+            className={s.repliesToggle}
+            onClick={() => {
+              if (!open && replies === null) void loadReplies(null);
+              setOpen(!open);
+            }}
+          >
+            {open ? '▲' : '▼'} {replyCount} {pluralReplies(replyCount)}
+          </button>
+        )}
+        {!isReply && open && (
+          <div className={s.replies}>
+            {replies?.map((r) => (
+              <CommentItem
+                key={r.id}
+                comment={r}
+                postId={postId}
+                loggedIn={loggedIn}
+                isReply
+                onDeleted={() => {
+                  setReplies((prev) => prev?.filter((x) => x.id !== r.id) ?? null);
+                  setReplyCount((n) => Math.max(0, n - 1));
+                }}
+                onCount={onCount}
+                onReplied={addReply}
+              />
+            ))}
+            {repliesCursor && (
+              <button type="button" className={s.commentsMore} onClick={() => void loadReplies(repliesCursor)}>
+                Показать ещё ответы
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ReplyForm({
+  postId,
+  parentId,
+  mention,
+  onCancel,
+  onSent,
+}: {
+  postId: string;
+  parentId: string;
+  mention: string | null;
+  onCancel: () => void;
+  onSent: (reply: CommentView) => void;
+}) {
+  const [draft, setDraft] = useState(mention ? `@${mention} ` : '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function send(e: FormEvent) {
+    e.preventDefault();
+    const body = draft.trim();
+    if (!body) return;
+    setBusy(true);
+    setError(null);
+    try {
+      onSent(await api<CommentView>(`/posts/${postId}/comments`, { body: { body, parentId }, auth: true }));
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className={s.commentForm} onSubmit={(e) => void send(e)}>
+      <textarea
+        className={s.commentInput}
+        placeholder="Введите ответ"
+        value={draft}
+        maxLength={MAX_COMMENT_LENGTH}
+        rows={2}
+        autoFocus
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            e.currentTarget.form?.requestSubmit();
+          }
+          if (e.key === 'Escape') onCancel();
+        }}
+      />
+      <div className={s.commentButtons}>
+        <button type="button" className={s.commentCancel} onClick={onCancel}>
+          Отмена
+        </button>
+        <button type="submit" className={s.commentSend} disabled={busy || !draft.trim()}>
+          Ответить
+        </button>
+      </div>
+      {error && <div className={s.actionError}>{error}</div>}
+    </form>
+  );
+}
+
+function pluralReplies(n: number) {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return 'ответ';
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'ответа';
+  return 'ответов';
 }
 
 function plural(n: number) {

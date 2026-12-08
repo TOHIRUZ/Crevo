@@ -98,6 +98,8 @@ export const MAX_COMMENT_LENGTH = 2000;
 
 export const createCommentSchema = z.object({
   body: z.string().trim().min(1).max(MAX_COMMENT_LENGTH),
+  /** Ответ на комментарий. Ответ на ответ попадает в ту же ветку (один уровень, как на YouTube). */
+  parentId: z.string().min(1).optional(),
 });
 export type CreateCommentInput = z.infer<typeof createCommentSchema>;
 
@@ -115,8 +117,26 @@ export const commentViewSchema = z.object({
   }),
   /** Зритель может удалить: свой комментарий или любой под своим постом. */
   canDelete: z.boolean(),
+  /** null у комментария верхнего уровня, иначе id комментария, к которому ветка ответов. */
+  parentId: z.string().nullable(),
+  /** Сколько ответов в ветке (у ответов всегда 0). */
+  replyCount: z.number(),
+  likes: z.number(),
+  likedByMe: z.boolean(),
+  /** Автор поста лайкнул комментарий: клиент показывает отметку «нравится автору». */
+  likedByPostAuthor: z.boolean(),
 });
 export type CommentView = z.infer<typeof commentViewSchema>;
+
+export const setCommentLikeSchema = z.object({ liked: z.boolean() });
+export type SetCommentLikeInput = z.infer<typeof setCommentLikeSchema>;
+
+/** Ответ PUT /comments/:id/like. */
+export type CommentLikeState = {
+  likes: number;
+  likedByMe: boolean;
+  likedByPostAuthor: boolean;
+};
 
 /** Пост в ответе API. Закрытый пост приходит без body и media, но со счётчиком вложений. */
 export const postViewSchema = z.object({

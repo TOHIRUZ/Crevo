@@ -35,3 +35,17 @@
 .commentCancel:hover { background: var(--surface-alt); }
 .commentSend { height: 36px; padding: 0 16px; border: 0; border-radius: 99px; font: inherit; font-weight: 700; font-size: 14px; color: #fff; background: var(--brand-gradient); cursor: pointer; }
 .commentSend:disabled { opacity: .45; cursor: default; }
+/* Ответы и лайки комментариев */
+.commentTools { display: flex; align-items: center; gap: 6px; margin-left: -8px; }
+.commentLike { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 8px; border: 0; border-radius: 99px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
+.commentLike svg { width: 16px; height: 16px; }
+.commentLike:hover { background: var(--surface-alt); color: var(--foreground); }
+.commentLikeOn { color: var(--brand); }
+.commentLikeOn svg { fill: color-mix(in srgb, var(--brand) 25%, transparent); }
+.authorHeart { color: #d6337a; font-size: 12px; font-weight: 700; padding: 0 4px; }
+.commentReplyBtn { height: 30px; padding: 0 12px; border: 0; border-radius: 99px; background: transparent; color: var(--foreground); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.commentReplyBtn:hover { background: var(--surface-alt); }
+.repliesToggle { justify-self: start; height: 34px; padding: 0 12px; margin-left: -12px; border: 0; border-radius: 99px; background: transparent; color: var(--brand); font: inherit; font-weight: 700; font-size: 13.5px; cursor: pointer; }
+.repliesToggle:hover { background: color-mix(in srgb, var(--brand) 9%, transparent); }
+.replies { display: grid; gap: 14px; margin-top: 4px; }
+.reply { gap: 10px; }

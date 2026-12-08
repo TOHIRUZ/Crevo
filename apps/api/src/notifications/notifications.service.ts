@@ -9,6 +9,7 @@ import type {
   NotificationSettings,
   PostPushData,
   PushPlatform,
+  ReplyPushData,
 } from '@crevo/shared';
 import { notFound } from '../common/errors.js';
 import {
@@ -162,8 +163,59 @@ export class NotificationsService
           channelId: 'new-posts',
         })),
       );
-    if (messages.length === 0) return { postId, status: 'sent', push: 0 };
+    const pushed = await this.sendAll(messages);
+    return { postId, status: 'sent', push: pushed };
+  }
 
+  /** Пуш тому, кому ответили на комментарий. Колокольчики авторов тут ни при чём, только общий выключатель. */
+  replySoon(reply: {
+    toUserId: string;
+    fromName: string;
+    postId: string;
+    commentId: string;
+    body: string;
+  }) {
+    void this.sendReply(reply).catch((err: unknown) =>
+      this.log.error(`Пуш об ответе: ${String(err)}`),
+    );
+  }
+
+  async sendReply(reply: {
+    toUserId: string;
+    fromName: string;
+    postId: string;
+    commentId: string;
+    body: string;
+  }) {
+    const user = await this.db.user.findUnique({
+      where: { id: reply.toUserId },
+      select: {
+        notifyPush: true,
+        deletedAt: true,
+        pushDevices: { select: { token: true } },
+      },
+    });
+    if (!user || user.deletedAt || !user.notifyPush) return 0;
+    const data: ReplyPushData = {
+      type: 'comment_reply',
+      postId: reply.postId,
+      commentId: reply.commentId,
+    };
+    return this.sendAll(
+      user.pushDevices.map((d) => ({
+        to: d.token,
+        title: cut(`${reply.fromName} ответил(а) на ваш комментарий`),
+        body: cut(reply.body),
+        data,
+        sound: 'default' as const,
+        channelId: 'new-posts',
+      })),
+    );
+  }
+
+  /** Отправить и убрать токены удалённых приложений. Возвращает, сколько устройств приняли. */
+  private async sendAll(messages: PushMessage[]) {
+    if (messages.length === 0) return 0;
     const tickets = await this.push.send(messages);
     let pushed = 0;
     const dead: string[] = [];
@@ -171,12 +223,12 @@ export class NotificationsService
       if (t.status === 'ok') pushed++;
       else if (t.details?.error === 'DeviceNotRegistered')
         dead.push(messages[i].to);
-      else this.log.warn(`Пуш ${post.id}: ${t.message ?? 'ошибка'}`);
+      else this.log.warn(`Пуш: ${t.message ?? 'ошибка'}`);
     });
     // Приложение удалили или запретили уведомления: токен больше не нужен.
     if (dead.length)
       await this.db.pushDevice.deleteMany({ where: { token: { in: dead } } });
-    return { postId, status: 'sent', push: pushed };
+    return pushed;
   }
 
   // ---------- Настройки ----------

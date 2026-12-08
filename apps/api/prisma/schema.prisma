@@ -63,6 +63,7 @@ model User {
   tvLogins        TvLogin[]
   reactions       PostReaction[]
   comments        Comment[]
+  commentLikes    CommentLike[]
   watchProgress   WatchProgress[]
   watchLater      WatchLater[]
   pushDevices     PushDevice[]
@@ -435,17 +436,36 @@ model PostReaction {
 }
 
 /// Комментарий к посту. Писать и читать может тот, кому открыт пост.
+/// Ответы одного уровня, как на YouTube: parentId всегда указывает на комментарий верхнего уровня.
 model Comment {
   id        String   @id @default(cuid())
   postId    String
   post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
   authorId  String
   author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parentId  String?
+  parent    Comment? @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   Comment[] @relation("CommentReplies")
   body      String
   createdAt DateTime @default(now())
 
-  @@index([postId, createdAt])
+  likes CommentLike[]
+
+  @@index([postId, parentId, createdAt])
+  @@index([parentId, createdAt])
   @@index([authorId])
+}
+
+/// Лайк комментария. Один на пару (комментарий, пользователь).
+model CommentLike {
+  commentId String
+  comment   Comment  @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([commentId, userId])
+  @@index([userId])
 }
 
 /**

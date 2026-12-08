@@ -4,7 +4,7 @@ import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
-import type { PostPushData } from '@crevo/shared';
+import type { PostPushData, ReplyPushData } from '@crevo/shared';
 import { api } from './api';
 
 /**

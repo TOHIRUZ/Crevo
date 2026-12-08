@@ -265,4 +265,46 @@ describe('пуш о новом посте', () => {
     await settle(p.body.id);
     expect(push.sent).toEqual([]);
   });
+
+  it('ответ на комментарий приходит пушем тому, кому ответили', async () => {
+    const { author } = await setup();
+    const post = await call('post', '/posts', author, {
+      title: 'Пост',
+      body: '.',
+      visibility: 'public',
+    });
+    await settle(post.body.id);
+    push.sent = [];
+    const fan = (
+      await call('post', '/auth/login', undefined, {
+        email: 'fan@example.com',
+        password: 'password123',
+      })
+    ).body.token as string;
+    const top = await call('post', `/posts/${post.body.id}/comments`, fan, {
+      body: 'Привет',
+    });
+    // Свой ответ себе не уведомляет.
+    await call('post', `/posts/${post.body.id}/comments`, fan, {
+      body: 'дополню',
+      parentId: top.body.id,
+    });
+    await call('post', `/posts/${post.body.id}/comments`, author, {
+      body: 'Привет-привет',
+      parentId: top.body.id,
+    });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(push.sent).toEqual([
+      expect.objectContaining({
+        to: 'ExponentPushToken[fan-phone]',
+        title: 'Анна ответил(а) на ваш комментарий',
+        body: 'Привет-привет',
+        data: {
+          type: 'comment_reply',
+          postId: post.body.id,
+          commentId: top.body.id,
+        },
+      }),
+    ]);
+  });
 });

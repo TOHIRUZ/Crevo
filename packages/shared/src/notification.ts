@@ -45,3 +45,9 @@ export type NotificationSettings = {
 
 /** Что лежит в data пуша: приложение открывает пост по нажатию. */
 export type PostPushData = { type: 'new_post'; postId: string };
+/** Пуш об ответе на комментарий: приложение открывает пост с комментариями. */
+export type ReplyPushData = {
+  type: 'comment_reply';
+  postId: string;
+  commentId: string;
+};

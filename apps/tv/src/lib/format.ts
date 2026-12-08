@@ -50,3 +50,29 @@ export function subscriptionStatusText(sub: {
       return 'Закончилась';
   }
 }
+
+/** 754 -> «12:34», 3754 -> «1:02:34». */
+export function formatDuration(sec: number | null | undefined) {
+  if (sec == null || !Number.isFinite(sec)) return '';
+  const t = Math.max(0, Math.round(sec));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const s = String(t % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
+
+/** С какой секунды продолжить видео поста (как на сайте и в телефоне): 0, если не смотрел или досмотрел. */
+export function resumeFrom(post: PostView) {
+  const p = post.stats?.myProgress;
+  return p && !p.completed && p.positionSec >= 5 ? p.positionSec : 0;
+}
+
+/** Доля просмотренного для полоски на обложке (null: полоску не показываем). */
+export function watchedFraction(post: PostView) {
+  const p = post.stats?.myProgress;
+  if (!p) return null;
+  const dur = p.durationSec ?? post.videoDurationSec;
+  if (p.completed) return 1;
+  if (!dur || p.positionSec < 5) return null;
+  return Math.min(p.positionSec / dur, 1);
+}

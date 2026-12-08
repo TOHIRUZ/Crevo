@@ -8,6 +8,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { IS_WEB } from '../lib/config';
+import { useIsActive } from '../lib/nav';
 import { c } from '../lib/theme';
 
 /**
@@ -39,12 +40,16 @@ export function Focusable({
   const [focused, setFocused] = useState(false);
   const ref = useRef<{ focus?: () => void } | null>(null);
 
+  // Экран снова наверху (вернулись «Назад»): фокус опять на главную кнопку экрана.
+  const active = useIsActive();
+  const preferFocus = Boolean(autoFocus) && active;
+
   useEffect(() => {
-    if (!IS_WEB || !autoFocus) return;
+    if (!IS_WEB || !preferFocus) return;
     // В браузере hasTVPreferredFocus не работает: ставим фокус сами, когда элемент появился.
     const t = setTimeout(() => ref.current?.focus?.(), 50);
     return () => clearTimeout(t);
-  }, [autoFocus]);
+  }, [preferFocus]);
 
   return (
     <Pressable
@@ -52,7 +57,7 @@ export function Focusable({
       accessibilityRole="button"
       accessibilityLabel={label}
       focusable
-      hasTVPreferredFocus={autoFocus}
+      hasTVPreferredFocus={preferFocus}
       onPress={onPress}
       onFocus={() => {
         setFocused(true);

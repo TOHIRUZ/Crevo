@@ -1,0 +1,206 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { WatchProgressInput } from '@crevo/shared';
+import { notFound } from '../common/errors.js';
+import type { Viewer } from '../domain/access.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { EngagementService } from './engagement.service.js';
+import {
+  PostsService,
+  creatorRefSelect,
+  postInclude,
+} from './posts.service.js';
+
+const postWithCreator = {
+  ...postInclude,
+  creator: { select: creatorRefSelect },
+} as const;
+
+/** Меньше этого с начала видео в «Продолжить просмотр» не попадает: человек только открыл. */
+export const MIN_RESUME_SEC = 5;
+
+/**
+ * Досмотрел ли зритель: последние 5% видео, но не больше 30 секунд до конца (титры).
+ * ДОГАДКА: так же, как обычно считают видеоплатформы.
+ */
+export function isCompleted(positionSec: number, durationSec: number | null) {
+  if (!durationSec) return false;
+  return positionSec >= Math.max(durationSec * 0.95, durationSec - 30);
+}
+
+/**
+ * Библиотека зрителя: история, «Продолжить просмотр» и «Смотреть позже».
+ * Записывать просмотр может только тот, кому пост открыт; в списках закрытые посты
+ * остаются закрытыми (если подписка кончилась, пост в истории приходит без содержимого).
+ */
+@Injectable()
+export class WatchService {
+  constructor(
+    @Inject(PrismaService) private readonly db: PrismaService,
+    @Inject(PostsService) private readonly posts: PostsService,
+    @Inject(EngagementService) private readonly engagement: EngagementService,
+  ) {}
+
+  /** Открыл пост или продвинулся в видео: запись в истории и место, с которого продолжить. */
+  async saveProgress(
+    viewer: Viewer,
+    postId: string,
+    input: WatchProgressInput,
+  ) {
+    await this.engagement.openPost(viewer, postId);
+    const key = { userId_postId: { userId: viewer.userId, postId } };
+    const prev = await this.db.watchProgress.findUnique({ where: key });
+    const durationSec = input.durationSec ?? prev?.durationSec ?? null;
+    const positionSec = durationSec
+      ? Math.min(input.positionSec, durationSec)
+      : input.positionSec;
+    const data = {
+      positionSec,
+      durationSec,
+      completed: isCompleted(positionSec, durationSec),
+    };
+    const row = await this.db.watchProgress.upsert({
+      where: key,
+      create: { userId: viewer.userId, postId, ...data },
+      update: data,
+    });
+    return {
+      positionSec: row.positionSec,
+      durationSec: row.durationSec,
+      completed: row.completed,
+    };
+  }
+
+  /** Недосмотренные видео, последние сверху. Посты, к которым пропал доступ, не показываем. */
+  async continueWatching(viewer: Viewer, limitRaw?: string) {
+    const limit = Math.min(Math.max(Number(limitRaw) || 12, 1), 50);
+    const now = new Date();
+    const rows = await this.db.watchProgress.findMany({
+      where: {
+        userId: viewer.userId,
+        completed: false,
+        positionSec: { gte: MIN_RESUME_SEC },
+        durationSec: { not: null },
+        post: PostsService.published(now),
+      },
+      include: { post: { include: postWithCreator } },
+      orderBy: { updatedAt: 'desc' },
+      take: limit,
+    });
+    const items = await this.posts.renderMany(
+      viewer,
+      rows.map((r) => r.post),
+      now,
+    );
+    return { items: items.filter((p) => !p.locked) };
+  }
+
+  async history(viewer: Viewer, cursor?: string, limitRaw?: string) {
+    const limit = Math.min(Math.max(Number(limitRaw) || 24, 1), 60);
+    const now = new Date();
+    const rows = await this.db.watchProgress.findMany({
+      where: { userId: viewer.userId, post: PostsService.published(now) },
+      include: { post: { include: postWithCreator } },
+      orderBy: [{ updatedAt: 'desc' }, { postId: 'desc' }],
+      take: limit + 1,
+      ...(cursor
+        ? {
+            cursor: {
+              userId_postId: { userId: viewer.userId, postId: cursor },
+            },
+            skip: 1,
+          }
+        : {}),
+    });
+    const page = rows.slice(0, limit);
+    const views = await this.posts.renderMany(
+      viewer,
+      page.map((r) => r.post),
+      now,
+    );
+    return {
+      items: views.map((v, i) => ({
+        ...v,
+        watchedAt: page[i].updatedAt.toISOString(),
+      })),
+      nextCursor: rows.length > limit ? page[page.length - 1].postId : null,
+    };
+  }
+
+  async removeFromHistory(viewer: Viewer, postId: string) {
+    await this.db.watchProgress.deleteMany({
+      where: { userId: viewer.userId, postId },
+    });
+  }
+
+  async clearHistory(viewer: Viewer) {
+    await this.db.watchProgress.deleteMany({
+      where: { userId: viewer.userId },
+    });
+  }
+
+  async watchLater(viewer: Viewer, cursor?: string, limitRaw?: string) {
+    const limit = Math.min(Math.max(Number(limitRaw) || 24, 1), 60);
+    const now = new Date();
+    const rows = await this.db.watchLater.findMany({
+      where: { userId: viewer.userId, post: PostsService.published(now) },
+      include: { post: { include: postWithCreator } },
+      orderBy: [{ createdAt: 'desc' }, { postId: 'desc' }],
+      take: limit + 1,
+      ...(cursor
+        ? {
+            cursor: {
+              userId_postId: { userId: viewer.userId, postId: cursor },
+            },
+            skip: 1,
+          }
+        : {}),
+    });
+    const page = rows.slice(0, limit);
+    const views = await this.posts.renderMany(
+      viewer,
+      page.map((r) => r.post),
+      now,
+    );
+    return {
+      items: views.map((v, i) => ({
+        ...v,
+        savedAt: page[i].createdAt.toISOString(),
+      })),
+      nextCursor: rows.length > limit ? page[page.length - 1].postId : null,
+    };
+  }
+
+  /**
+   * Добавить в «Смотреть позже». Закрытый пост тоже можно: посмотреть после подписки.
+   * Черновики и отложенные посты чужим не видны (404).
+   */
+  async addWatchLater(viewer: Viewer, postId: string) {
+    const now = new Date();
+    const post = await this.db.post.findFirst({
+      where: {
+        id: postId,
+        OR: [
+          PostsService.published(now),
+          ...(viewer.creatorProfileId
+            ? [{ creatorId: viewer.creatorProfileId }]
+            : []),
+        ],
+      },
+      select: { id: true },
+    });
+    if (!post) throw notFound('Пост');
+    await this.db.watchLater.upsert({
+      where: { userId_postId: { userId: viewer.userId, postId } },
+      create: { userId: viewer.userId, postId },
+      update: {},
+    });
+    return { inWatchLater: true };
+  }
+
+  async removeWatchLater(viewer: Viewer, postId: string) {
+    await this.db.watchLater.deleteMany({
+      where: { userId: viewer.userId, postId },
+    });
+    return { inWatchLater: false };
+  }
+}

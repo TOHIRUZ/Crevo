@@ -127,11 +127,7 @@ export class EngagementService {
   }
 
   /** Пост, открытый зрителю. Неопубликованный для чужих не существует (404), закрытый даёт 403. */
-  private async openPost(
-    viewer: Viewer | null,
-    postId: string,
-    now = new Date(),
-  ) {
+  async openPost(viewer: Viewer | null, postId: string, now = new Date()) {
     const post = await this.db.post.findUnique({
       where: { id: postId },
       include: { minTier: { select: { level: true } } },

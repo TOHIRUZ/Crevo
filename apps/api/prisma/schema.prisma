@@ -63,6 +63,8 @@ model User {
   tvLogins        TvLogin[]
   reactions       PostReaction[]
   comments        Comment[]
+  watchProgress   WatchProgress[]
+  watchLater      WatchLater[]
 }
 
 model CreatorProfile {
@@ -160,9 +162,11 @@ model Post {
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
-  media     Media[]
-  reactions PostReaction[]
-  comments  Comment[]
+  media         Media[]
+  reactions     PostReaction[]
+  comments      Comment[]
+  watchProgress WatchProgress[]
+  watchLater    WatchLater[]
 
   @@index([creatorId, publishedAt])
 }
@@ -433,4 +437,39 @@ model Comment {
 
   @@index([postId, createdAt])
   @@index([authorId])
+}
+
+/**
+ * Что пользователь открывал и где остановился. Одна запись на пару пользователь + пост:
+ * из неё строятся «История», «Продолжить просмотр» и счётчик просмотров (уникальные зрители).
+ */
+model WatchProgress {
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  postId      String
+  post        Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  /** Секунда видео, на которой остановился зритель. У постов без видео 0. */
+  positionSec Float    @default(0)
+  /** Длина видео по данным плеера; null у постов без видео. */
+  durationSec Float?
+  /** Досмотрел (до конца или почти): в «Продолжить просмотр» не попадает. */
+  completed   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@id([userId, postId])
+  @@index([userId, updatedAt])
+  @@index([postId])
+}
+
+/** Список «Смотреть позже». */
+model WatchLater {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, postId])
+  @@index([userId, createdAt])
 }

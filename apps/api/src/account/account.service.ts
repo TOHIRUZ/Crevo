@@ -91,6 +91,8 @@ export class AccountService {
       // Комментарии и оценки — личные данные: удаляем вместе с аккаунтом.
       await tx.comment.deleteMany({ where: { authorId: user.id } });
       await tx.postReaction.deleteMany({ where: { userId: user.id } });
+      await tx.watchProgress.deleteMany({ where: { userId: user.id } });
+      await tx.watchLater.deleteMany({ where: { userId: user.id } });
 
       if (profile) {
         await tx.subscription.updateMany({

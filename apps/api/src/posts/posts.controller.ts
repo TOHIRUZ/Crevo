@@ -15,6 +15,7 @@ import {
   type CreatePostInput,
   type UpdatePostInput,
   createPostSchema,
+  postKindFilterSchema,
   updatePostSchema,
 } from '@crevo/shared';
 import { AuthGuard, OptionalAuthGuard } from '../auth/auth.guard.js';
@@ -51,6 +52,36 @@ export class PostsController {
   @UseGuards(AuthGuard)
   async remove(@CurrentViewer() viewer: Viewer, @Param('id') id: string) {
     await this.posts.remove(viewer, id);
+  }
+
+  /** Главная видеоплатформы: новые посты всех авторов, поиск ?q= и фильтр ?kind=video|photo|text. */
+  @Get('explore')
+  @UseGuards(OptionalAuthGuard)
+  explore(
+    @CurrentViewer() viewer: Viewer | null,
+    @Query('cursor') cursor?: string,
+    @Query('limit') limit?: string,
+    @Query('q') q?: string,
+    @Query('kind') kind?: string,
+  ) {
+    const parsed = postKindFilterSchema.safeParse(kind);
+    return this.posts.explore(viewer, {
+      cursor,
+      limit,
+      q,
+      kind: parsed.success ? parsed.data : undefined,
+    });
+  }
+
+  /** Список «Следующее» рядом с плеером. */
+  @Get('posts/:id/related')
+  @UseGuards(OptionalAuthGuard)
+  related(
+    @CurrentViewer() viewer: Viewer | null,
+    @Param('id') id: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.posts.related(viewer, id, limit);
   }
 
   @Get('posts/:id')

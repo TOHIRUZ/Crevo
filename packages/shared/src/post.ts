@@ -79,6 +79,18 @@ export const postStatsSchema = z.object({
   dislikes: z.number(),
   comments: z.number(),
   myReaction: reactionValueSchema.nullable(),
+  /** Просмотры: сколько разных людей открыли пост. */
+  views: z.number(),
+  /** Где зритель остановился в видео (null: не смотрел или гость). */
+  myProgress: z
+    .object({
+      positionSec: z.number(),
+      durationSec: z.number().nullable(),
+      completed: z.boolean(),
+    })
+    .nullable(),
+  /** Пост в списке «Смотреть позже» у зрителя. */
+  inWatchLater: z.boolean(),
 });
 export type PostStats = z.infer<typeof postStatsSchema>;
 
@@ -124,6 +136,19 @@ export const postViewSchema = z.object({
   media: z.array(mediaViewSchema),
   /** Сколько фото и видео в посте: видно и в закрытом посте («3 фото, 1 видео»). */
   mediaCount: z.object({ image: z.number(), video: z.number() }),
+  /** Длина первого видео в секундах (видна и у закрытого поста, как на обложке). */
+  videoDurationSec: z.number().nullable(),
   stats: postStatsSchema,
 });
 export type PostView = z.infer<typeof postViewSchema>;
+
+/** PUT /posts/:id/progress: плеер сообщает, где остановился зритель. */
+export const watchProgressSchema = z.object({
+  positionSec: z.number().min(0).max(24 * 60 * 60),
+  durationSec: z.number().positive().max(24 * 60 * 60).nullable().optional(),
+});
+export type WatchProgressInput = z.infer<typeof watchProgressSchema>;
+
+/** Разделы главной по типу поста. */
+export const postKindFilterSchema = z.enum(['video', 'photo', 'text']);
+export type PostKindFilter = z.infer<typeof postKindFilterSchema>;

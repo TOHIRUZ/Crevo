@@ -30,7 +30,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.$executeRawUnsafe(
-    'TRUNCATE "Comment", "PostReaction", "LedgerEntry", "Payout", "PayoutCard", "Payment", "PaymentMethod", "Media", "Post", "Subscription", "Tier", "CreatorProfile", "User" RESTART IDENTITY CASCADE',
+    'TRUNCATE "WatchProgress", "WatchLater", "Comment", "PostReaction", "LedgerEntry", "Payout", "PayoutCard", "Payment", "PaymentMethod", "Media", "Post", "Subscription", "Tier", "CreatorProfile", "User" RESTART IDENTITY CASCADE',
   );
 });
 
@@ -110,7 +110,12 @@ describe('лайки и дизлайки', () => {
     });
     expect(res).toEqual({
       status: 200,
-      body: { likes: 1, dislikes: 0, comments: 0, myReaction: 'like' },
+      body: expect.objectContaining({
+        likes: 1,
+        dislikes: 0,
+        comments: 0,
+        myReaction: 'like',
+      }),
     });
     // Повторный лайк не удваивает счётчик.
     await call('put', `/posts/${lockedId}/reaction`, fan, { value: 'like' });
@@ -120,7 +125,7 @@ describe('лайки и дизлайки', () => {
     res = await call('put', `/posts/${lockedId}/reaction`, fan, {
       value: 'dislike',
     });
-    expect(res.body).toEqual({
+    expect(res.body).toMatchObject({
       likes: 0,
       dislikes: 2,
       comments: 0,
@@ -130,7 +135,12 @@ describe('лайки и дизлайки', () => {
     const feed = await call('get', '/me/feed', fan);
     expect(
       feed.body.items.find((p: { id: string }) => p.id === lockedId).stats,
-    ).toEqual({ likes: 0, dislikes: 2, comments: 0, myReaction: 'dislike' });
+    ).toMatchObject({
+      likes: 0,
+      dislikes: 2,
+      comments: 0,
+      myReaction: 'dislike',
+    });
 
     res = await call('put', `/posts/${lockedId}/reaction`, fan, {
       value: null,
@@ -141,7 +151,7 @@ describe('лайки и дизлайки', () => {
     const page = await call('get', '/creators/anna/posts');
     const post = page.body.items.find((p: { id: string }) => p.id === lockedId);
     expect(post.locked).toBe(true);
-    expect(post.stats).toEqual({
+    expect(post.stats).toMatchObject({
       likes: 0,
       dislikes: 1,
       comments: 0,
@@ -261,7 +271,7 @@ describe('комментарии', () => {
 
     await call('delete', '/me', fan, { password: 'password123' });
     const post = await call('get', `/posts/${openId}`);
-    expect(post.body.stats).toEqual({
+    expect(post.body.stats).toMatchObject({
       likes: 0,
       dislikes: 0,
       comments: 0,

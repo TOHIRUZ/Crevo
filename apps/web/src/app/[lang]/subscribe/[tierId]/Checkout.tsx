@@ -3,7 +3,7 @@
 import { useT, fmtDate } from '../../../../lib/i18n';
 import Link from 'next/link';
 import { use, useCallback, useEffect, useState, type FormEvent } from 'react';
-import { addCardSchema } from '@crevo/shared';
+import { addCardSchema, type CheckoutQuote } from '@crevo/shared';
 import {
   api,
   creatorPath,
@@ -66,6 +66,10 @@ export function Checkout({ params }: { params: Promise<{ tierId: string }> }) {
   const [step, setStep] = useState<Step>({ kind: 'choose' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [quote, setQuote] = useState<CheckoutQuote | null>(null);
+  const [promoInput, setPromoInput] = useState('');
+  const [promoBusy, setPromoBusy] = useState(false);
+  const [promoError, setPromoError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!me) return;
@@ -74,10 +78,12 @@ export function Checkout({ params }: { params: Promise<{ tierId: string }> }) {
       api<PublicTier>(`/tiers/${tierId}`),
       api<ProviderInfo[]>('/payments/providers'),
       api<PaymentMethod[]>('/me/payment-methods', { auth: true }),
+      api<CheckoutQuote>(`/tiers/${tierId}/quote`, { auth: true }),
     ])
-      .then(([t, p, m]) => {
+      .then(([t, p, m, q]) => {
         if (cancelled) return;
         setTier(t);
+        setQuote(q);
         setProviders(p);
         setCards(m);
         if (m[0]) setSelected(m[0].id);
@@ -158,13 +164,45 @@ export function Checkout({ params }: { params: Promise<{ tierId: string }> }) {
     }
   }
 
+  async function applyPromo(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const code = promoInput.trim();
+    if (!code) return;
+    setPromoBusy(true);
+    setPromoError(null);
+    try {
+      setQuote(
+        await api<CheckoutQuote>(
+          `/tiers/${tierId}/quote?promo=${encodeURIComponent(code)}`,
+          { auth: true },
+        ),
+      );
+    } catch (err) {
+      setPromoError(errorText(err));
+    } finally {
+      setPromoBusy(false);
+    }
+  }
+
+  async function dropPromo() {
+    setPromoInput('');
+    setPromoError(null);
+    try {
+      setQuote(
+        await api<CheckoutQuote>(`/tiers/${tierId}/quote`, { auth: true }),
+      );
+    } catch (err) {
+      setPromoError(errorText(err));
+    }
+  }
+
   const waitForPayment = useCallback(async (paymentId: string) => {
     for (let i = 0; i < POLL_TRIES; i++) {
       await sleep(POLL_MS);
       const res = await api<PaymentResult>(`/payments/${paymentId}`, {
         auth: true,
       });
-      if (res.payment.status !== 'pending') return res;
+      if (res.payment?.status !== 'pending') return res;
     }
     return null;
   }, []);
@@ -175,10 +213,13 @@ export function Checkout({ params }: { params: Promise<{ tierId: string }> }) {
     setStep({ kind: 'paying' });
     try {
       let res = await api<PaymentResult>(`/tiers/${tierId}/subscribe`, {
-        body: { paymentMethodId: selected },
+        body: {
+          paymentMethodId: selected,
+          ...(quote?.promo ? { promoCode: quote.promo.code } : {}),
+        },
         auth: true,
       });
-      if (res.payment.status === 'pending') {
+      if (res.payment?.status === 'pending') {
         setStep({ kind: 'pending' });
         const final = await waitForPayment(res.payment.id);
         if (!final) {
@@ -194,7 +235,7 @@ export function Checkout({ params }: { params: Promise<{ tierId: string }> }) {
       }
       // Боковое меню покажет нового автора в «Мои авторы».
       resetSession();
-      if (res.payment.status === 'failed') {
+      if (res.payment?.status === 'failed') {
         setError(errorText(new ApiRequestError(402, 'payment_failed', '')));
         setStep({ kind: 'choose' });
         return;
@@ -211,6 +252,11 @@ export function Checkout({ params }: { params: Promise<{ tierId: string }> }) {
   if (!me || !tier) return <p className={s.muted}>{t('Загрузка…')}</p>;
 
   const price = formatSum(tier.priceMonthlyTiyin);
+  const trialDays = quote?.trialDays ?? 0;
+  const first = formatSum(quote?.firstChargeTiyin ?? tier.priceMonthlyTiyin);
+  const firstAt = quote
+    ? fmtDate(quote.firstChargeAt, { day: 'numeric', month: 'long' })
+    : '';
 
   if (step.kind === 'done') {
     const end = step.result.subscription
@@ -221,13 +267,19 @@ export function Checkout({ params }: { params: Promise<{ tierId: string }> }) {
         <span className={c.doneMark}>✓</span>
         <h1 className={s.title}>{t('Подписка оформлена')}</h1>
         <p className={s.lead}>
-          {t(
-            'Тариф «{0}» у {1}. Оплачено {2} {3}.',
-            tier.title,
-            tier.creator.displayName,
-            price,
-            end ? `, следующее списание ${end}` : '',
-          )}
+          {step.result.payment
+            ? t(
+                'Тариф «{0}» у {1}. Оплачено {2}.',
+                tier.title,
+                tier.creator.displayName,
+                formatSum(step.result.payment.amountTiyin),
+              )
+            : t(
+                'Тариф «{0}» у {1}. Пробный период бесплатно.',
+                tier.title,
+                tier.creator.displayName,
+              )}{' '}
+          {end && t('Следующее списание {0}.', end)}
         </p>
         <div className={s.actions} style={{ width: '100%' }}>
           <Link href={creatorPath(tier.creator.handle)} className={s.linkBtn}>
@@ -252,6 +304,31 @@ export function Checkout({ params }: { params: Promise<{ tierId: string }> }) {
         <span className={c.price}>
           {price} <small>{t('в месяц')}</small>
         </span>
+        {trialDays > 0 && (
+          <span className={c.offer}>
+            {t('{0} дней бесплатно, потом {1} в месяц', trialDays, first)}
+          </span>
+        )}
+        {quote?.promo && (
+          <span className={c.offer}>
+            {quote.promo.months > 1
+              ? t(
+                  'Промокод {0}: −{1}% на {2} мес., {3} вместо {4}',
+                  quote.promo.code,
+                  quote.promo.percentOff,
+                  quote.promo.months,
+                  first,
+                  price,
+                )
+              : t(
+                  'Промокод {0}: −{1}% на первый месяц, {2} вместо {3}',
+                  quote.promo.code,
+                  quote.promo.percentOff,
+                  first,
+                  price,
+                )}
+          </span>
+        )}
       </div>
       {isTest && (
         <div className={c.test}>
@@ -314,6 +391,35 @@ export function Checkout({ params }: { params: Promise<{ tierId: string }> }) {
     <>
       {header}
       <div className={s.form}>
+        {quote?.promo ? (
+          <div className={c.promoApplied}>
+            <span>{t('Промокод {0} применён', quote.promo.code)}</span>
+            <button
+              type="button"
+              className={c.promoDrop}
+              onClick={() => void dropPromo()}
+            >
+              {t('Убрать')}
+            </button>
+          </div>
+        ) : (
+          <form className={c.promo} onSubmit={applyPromo}>
+            <input
+              className={s.input}
+              placeholder={t('Промокод')}
+              value={promoInput}
+              autoCapitalize="characters"
+              onChange={(e) => setPromoInput(e.target.value)}
+            />
+            <button
+              className={s.secondary}
+              disabled={promoBusy || !promoInput.trim()}
+            >
+              {t('Применить')}
+            </button>
+          </form>
+        )}
+        {promoError && <div className={s.error}>{promoError}</div>}
         <div className={s.field}>
           <span className={s.label}>{t('Чем оплатить')}</span>
           <div className={c.options}>
@@ -411,10 +517,22 @@ export function Checkout({ params }: { params: Promise<{ tierId: string }> }) {
               onChange={(e) => setAgree(e.target.checked)}
             />
             <span>
-              {t(
-                'Согласен на ежемесячное списание {0} с выбранной карты. Подписку можно отменить в кабинете в любой момент.',
-                price,
-              )}
+              {trialDays > 0
+                ? t(
+                    'Сегодня ничего не списываем. {0} спишем {1} с выбранной карты, дальше каждый месяц. Отмените до этой даты, и списания не будет.',
+                    firstAt,
+                    first,
+                  )
+                : quote?.promo
+                  ? t(
+                      'Согласен на ежемесячное списание с выбранной карты: {0}, пока действует скидка, потом {1}. Подписку можно отменить в кабинете в любой момент.',
+                      first,
+                      price,
+                    )
+                  : t(
+                      'Согласен на ежемесячное списание {0} с выбранной карты. Подписку можно отменить в кабинете в любой момент.',
+                      price,
+                    )}
             </span>
           </label>
           {error && <div className={s.error}>{error}</div>}
@@ -427,7 +545,9 @@ export function Checkout({ params }: { params: Promise<{ tierId: string }> }) {
               ? t('Ждём подтверждения банка…')
               : paying
                 ? t('Оплачиваем…')
-                : t('Оплатить {0}', price)}
+                : trialDays > 0
+                  ? t('Начать бесплатно')
+                  : t('Оплатить {0}', first)}
           </button>
         </div>
       )}

@@ -32,7 +32,12 @@ export class SubscriptionsController {
     @Param('id') tierId: string,
     @Body(new ZodPipe(subscribeSchema)) body: SubscribeInput,
   ) {
-    return this.subs.subscribe(viewer.userId, tierId, body.paymentMethodId);
+    return this.subs.subscribe(
+      viewer.userId,
+      tierId,
+      body.paymentMethodId,
+      body.promoCode,
+    );
   }
 
   @Get('me/subscriptions')

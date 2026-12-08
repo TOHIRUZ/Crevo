@@ -37,7 +37,11 @@ export type VerifyCardInput = z.infer<typeof verifyCardSchema>;
 /** Оформление подписки или смена тарифа: чем платить. */
 export const subscribeSchema = z.object({
   paymentMethodId: z.string().min(1),
+  /** Промокод автора (регистр не важен). */
+  promoCode: z.string().trim().max(40).optional(),
 });
 export type SubscribeInput = z.infer<typeof subscribeSchema>;
 
-export const changePaymentMethodSchema = subscribeSchema;
+export const changePaymentMethodSchema = subscribeSchema.pick({
+  paymentMethodId: true,
+});

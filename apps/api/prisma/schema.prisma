@@ -54,19 +54,20 @@ model User {
   /// Строку не удаляем: на неё ссылаются платежи, которые нужно хранить для учёта.
   deletedAt    DateTime?
 
-  creatorProfile  CreatorProfile?
-  subscriptions   Subscription[]
-  paymentMethods  PaymentMethod[]
-  payments        Payment[]
+  creatorProfile   CreatorProfile?
+  subscriptions    Subscription[]
+  promoRedemptions PromoRedemption[]
+  paymentMethods   PaymentMethod[]
+  payments         Payment[]
   /// Заявки на выплату, которые этот админ рассмотрел.
-  reviewedPayouts Payout[]        @relation("PayoutReviewer")
-  tvLogins        TvLogin[]
-  reactions       PostReaction[]
-  comments        Comment[]
-  commentLikes    CommentLike[]
-  watchProgress   WatchProgress[]
-  watchLater      WatchLater[]
-  pushDevices     PushDevice[]
+  reviewedPayouts  Payout[]          @relation("PayoutReviewer")
+  tvLogins         TvLogin[]
+  reactions        PostReaction[]
+  comments         Comment[]
+  commentLikes     CommentLike[]
+  watchProgress    WatchProgress[]
+  watchLater       WatchLater[]
+  pushDevices      PushDevice[]
 
   /// Пуш-уведомления о новых постах в приложении (общий выключатель).
   notifyPush Boolean @default(true)
@@ -96,6 +97,7 @@ model CreatorProfile {
   payoutCards   PayoutCard[]
   payouts       Payout[]
   subEvents     SubscriptionEvent[]
+  promoCodes    PromoCode[]
 }
 
 /// Ежемесячный тариф автора. level задаёт иерархию: подписка уровня N открывает посты уровней <= N.
@@ -111,9 +113,12 @@ model Tier {
   level             Int
   /// Тарифы не удаляем (на них ссылаются подписки и посты), а архивируем.
   isArchived        Boolean        @default(false)
+  /// Пробный период для новых подписчиков, дней (0 = без пробного). Карта нужна сразу, списание после.
+  trialDays         Int            @default(0)
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 
+  promoCodes    PromoCode[]
   subscriptions Subscription[]
   posts         Post[]
   payments      Payment[]
@@ -144,6 +149,12 @@ model Subscription {
   /// Карта для ежемесячного списания (Payme, Click).
   paymentMethodId    String?
   paymentMethod      PaymentMethod?     @relation(fields: [paymentMethodId], references: [id])
+  /// Пробный период: до этого момента доступ без оплаты, потом первое списание.
+  trialEndsAt        DateTime?
+  /// Промокод, по которому идёт скидка, и сколько ещё платежей со скидкой.
+  promoCodeId        String?
+  promoCode          PromoCode?         @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
+  promoPaymentsLeft  Int                @default(0)
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
@@ -286,6 +297,9 @@ model Payment {
   kind              PaymentKind
   status            PaymentStatus    @default(pending)
   amountTiyin       Int
+  /// Платёж со скидкой по промокоду.
+  promoCodeId       String?
+  promoCode         PromoCode?       @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
   /// Номер чека Payme (receipt _id) или payment_id в Click.
   providerPaymentId String?
   /// Код ошибки провайдера или наш (card_declined, no_payment_method...).
@@ -569,4 +583,48 @@ model SubscriptionEvent {
   at           DateTime              @default(now())
 
   @@index([creatorId, at])
+}
+
+// ---------- Промокоды ----------
+
+/**
+ * Промокод автора: скидка в процентах на несколько первых платежей. Код уникален у автора.
+ */
+model PromoCode {
+  id             String         @id @default(cuid())
+  creatorId      String
+  creator        CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  /// В верхнем регистре: VESNA20.
+  code           String
+  percentOff     Int
+  /// Сколько платежей подряд со скидкой (первый и следующие продления).
+  months         Int            @default(1)
+  /// Только для этого тарифа; null = любой тариф автора.
+  tierId         String?
+  tier           Tier?          @relation(fields: [tierId], references: [id])
+  maxRedemptions Int?
+  redeemedCount  Int            @default(0)
+  expiresAt      DateTime?
+  /// Автор отключил код: новые подписчики применить не могут, у старых скидка остаётся.
+  disabledAt     DateTime?
+  createdAt      DateTime       @default(now())
+
+  redemptions   PromoRedemption[]
+  subscriptions Subscription[]
+  payments      Payment[]
+
+  @@unique([creatorId, code])
+}
+
+/**
+ * Кто воспользовался промокодом: один раз на подписчика.
+ */
+model PromoRedemption {
+  promoCodeId  String
+  promoCode    PromoCode @relation(fields: [promoCodeId], references: [id], onDelete: Cascade)
+  subscriberId String
+  subscriber   User      @relation(fields: [subscriberId], references: [id], onDelete: Cascade)
+  createdAt    DateTime  @default(now())
+
+  @@id([promoCodeId, subscriberId])
 }

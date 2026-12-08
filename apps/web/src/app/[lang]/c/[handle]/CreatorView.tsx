@@ -324,6 +324,11 @@ function TierCard({ tier, mine, isOwner }: TierProps) {
       <span className={s.price}>
         {formatSum(tier.priceMonthlyTiyin)} <small>{t('в месяц')}</small>
       </span>
+      {tier.trialDays > 0 && !isMine && (
+        <span className={s.trial}>
+          {t('{0} дней бесплатно для новых подписчиков', tier.trialDays)}
+        </span>
+      )}
       {tier.description && (
         <span className={s.tierDesc}>{tier.description}</span>
       )}

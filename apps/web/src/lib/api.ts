@@ -62,6 +62,12 @@ const errorTexts: Record<string, string> = {
   payment_in_progress:
     'Предыдущая оплата ещё обрабатывается. Подождите минуту и обновите страницу.',
   already_subscribed: 'Вы уже подписаны на этот тариф.',
+  promo_invalid: 'Такого промокода нет или автор его отключил.',
+  promo_expired: 'Срок действия промокода закончился.',
+  promo_exhausted: 'Промокод уже использовали максимальное число раз.',
+  promo_used: 'Вы уже воспользовались этим промокодом.',
+  promo_wrong_tier: 'Промокод действует на другой тариф этого автора.',
+  promo_code_taken: 'Такой промокод у вас уже есть.',
   subscription_canceled_use_resume:
     'Подписка отменена, но ещё действует. Возобновите её в кабинете.',
   cannot_subscribe_to_self: 'Нельзя подписаться на собственную страницу.',
@@ -201,6 +207,7 @@ export type PublicTier = {
   description: string;
   priceMonthlyTiyin: number;
   level: number;
+  trialDays: number;
   creator: {
     id: string;
     handle: string;
@@ -245,8 +252,9 @@ export type Payment = {
   createdAt: string;
 };
 
+/** payment = null: подписка с пробным периодом оформлена без списания. */
 export type PaymentResult = {
-  payment: Payment;
+  payment: Payment | null;
   subscription: Subscription | null;
 };
 
@@ -273,6 +281,8 @@ export type CreatorTier = {
   description: string;
   priceMonthlyTiyin: number;
   level: number;
+  /** Пробный период для новых подписчиков, дней (0 = нет). */
+  trialDays: number;
 };
 
 export type CreatorPage = {

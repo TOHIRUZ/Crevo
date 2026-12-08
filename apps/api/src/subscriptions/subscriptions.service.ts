@@ -1,8 +1,15 @@
 // Жизненный цикл подписки: оформление, смена тарифа, отмена, возобновление, продление, сверка платежей.
 import { HttpStatus, Inject, Injectable } from '@nestjs/common';
-import type { CardProvider } from '@crevo/shared';
+import type { CardProvider, CheckoutQuote } from '@crevo/shared';
 import { recordSubscriptionEvents } from '../analytics/subscription-events.js';
 import { ApiError, badRequest, conflict, notFound } from '../common/errors.js';
+import {
+  addDays,
+  discounted,
+  redeemPromo,
+  resolvePromo,
+  trialEligible,
+} from './promo.js';
 import {
   DAY_MS,
   PAST_DUE_GRACE_DAYS,
@@ -54,6 +61,7 @@ export class SubscriptionsService {
     subscriberId: string,
     tierId: string,
     paymentMethodId: string,
+    promoCode?: string,
     now = new Date(),
   ) {
     const tier = await this.db.tier.findUnique({
@@ -89,6 +97,38 @@ export class SubscriptionsService {
     if (inFlight > 0) throw conflict('payment_in_progress');
 
     const method = await this.methods.usable(subscriberId, paymentMethodId);
+    const promo = await resolvePromo(
+      this.db,
+      { creatorId: tier.creatorId, tierId, subscriberId, code: promoCode },
+      now,
+    );
+
+    // Пробный период: подписка сразу, без списания; первое списание при продлении в конце пробного.
+    if (!existing && (await trialEligible(this.db, tier, subscriberId))) {
+      const subscription = await this.db.$transaction(async (tx) => {
+        const sub = await tx.subscription.create({
+          data: {
+            subscriberId,
+            creatorId: tier.creatorId,
+            tierId,
+            status: 'active',
+            currentPeriodStart: now,
+            currentPeriodEnd: addDays(now, tier.trialDays),
+            trialEndsAt: addDays(now, tier.trialDays),
+            provider: method.provider,
+            paymentMethodId: method.id,
+            promoCodeId: promo?.id ?? null,
+            promoPaymentsLeft: promo?.months ?? 0,
+          },
+          include: withTier,
+        });
+        if (promo) await redeemPromo(tx, promo.id, subscriberId);
+        await recordSubscriptionEvents(tx, [sub], 'started', now);
+        return sub;
+      });
+      return { payment: null, subscription };
+    }
+
     const payment = await this.db.payment.create({
       data: {
         subscriberId,
@@ -98,7 +138,10 @@ export class SubscriptionsService {
         paymentMethodId: method.id,
         provider: method.provider,
         kind: 'initial',
-        amountTiyin: tier.priceMonthlyTiyin,
+        amountTiyin: promo
+          ? discounted(tier.priceMonthlyTiyin, promo.percentOff)
+          : tier.priceMonthlyTiyin,
+        promoCodeId: promo?.id ?? null,
         createdAt: now,
       },
     });
@@ -121,6 +164,51 @@ export class SubscriptionsService {
         settled.payment.error ?? 'payment_failed',
       );
     return settled;
+  }
+
+  /**
+   * Сколько и когда спишем при оформлении: пробный период (если положен) и скидка по промокоду.
+   * Для гостя (без входа) пробный период показываем как доступный.
+   */
+  async quote(
+    subscriberId: string | null,
+    tierId: string,
+    promoCode?: string,
+    now = new Date(),
+  ): Promise<CheckoutQuote> {
+    const tier = await this.db.tier.findUnique({ where: { id: tierId } });
+    if (!tier || tier.isArchived) throw notFound('Тариф');
+    const promo = promoCode
+      ? await resolvePromo(
+          this.db,
+          {
+            creatorId: tier.creatorId,
+            tierId,
+            subscriberId: subscriberId ?? '',
+            code: promoCode,
+          },
+          now,
+        )
+      : null;
+    const trial = subscriberId
+      ? await trialEligible(this.db, tier, subscriberId)
+      : tier.trialDays > 0;
+    return {
+      tierId,
+      priceTiyin: tier.priceMonthlyTiyin,
+      trialDays: trial ? tier.trialDays : 0,
+      promo: promo
+        ? {
+            code: promo.code,
+            percentOff: promo.percentOff,
+            months: promo.months,
+          }
+        : null,
+      firstChargeTiyin: promo
+        ? discounted(tier.priceMonthlyTiyin, promo.percentOff)
+        : tier.priceMonthlyTiyin,
+      firstChargeAt: (trial ? addDays(now, tier.trialDays) : now).toISOString(),
+    };
   }
 
   /** Состояние платежа для подписчика; pending сверяем с провайдером. */
@@ -261,7 +349,12 @@ export class SubscriptionsService {
         status: { in: ['active', 'past_due'] },
         currentPeriodEnd: { lte: now },
       },
-      include: { tier: true, creator: true, paymentMethod: true },
+      include: {
+        tier: true,
+        creator: true,
+        paymentMethod: true,
+        promoCode: true,
+      },
     });
 
     for (const sub of due) {
@@ -287,7 +380,15 @@ export class SubscriptionsService {
             paymentMethodId: method?.id ?? null,
             provider: method?.provider ?? null,
             kind: 'renewal',
-            amountTiyin: sub.tier.priceMonthlyTiyin,
+            ...(sub.promoCode && sub.promoPaymentsLeft > 0
+              ? {
+                  amountTiyin: discounted(
+                    sub.tier.priceMonthlyTiyin,
+                    sub.promoCode.percentOff,
+                  ),
+                  promoCodeId: sub.promoCode.id,
+                }
+              : { amountTiyin: sub.tier.priceMonthlyTiyin }),
             idempotencyKey: key,
             createdAt: now,
           },
@@ -386,7 +487,18 @@ export class SubscriptionsService {
           provider: payment.provider,
           providerRef: null,
           paymentMethodId: payment.paymentMethodId,
+          trialEndsAt: null,
+          // Первый платёж со скидкой уже прошёл: осталось months - 1.
+          promoCodeId: payment.promoCodeId,
+          promoPaymentsLeft: 0,
         };
+        if (payment.promoCodeId) {
+          const promo = await tx.promoCode.findUnique({
+            where: { id: payment.promoCodeId },
+          });
+          data.promoPaymentsLeft = Math.max((promo?.months ?? 1) - 1, 0);
+          await redeemPromo(tx, payment.promoCodeId, payment.subscriberId);
+        }
         const sub = await tx.subscription.upsert({
           where: {
             subscriberId_creatorId: {
@@ -421,6 +533,15 @@ export class SubscriptionsService {
               status: current.cancelAtPeriodEnd ? 'canceled' : 'active',
               currentPeriodStart: period.start,
               currentPeriodEnd: period.end,
+              trialEndsAt: null,
+              ...(payment.promoCodeId
+                ? {
+                    promoPaymentsLeft: Math.max(
+                      current.promoPaymentsLeft - 1,
+                      0,
+                    ),
+                  }
+                : {}),
             },
           });
         } else if (

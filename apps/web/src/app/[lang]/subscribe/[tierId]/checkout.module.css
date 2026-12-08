@@ -118,3 +118,45 @@
     border-color: #5c4718;
   }
 }
+
+/* Пробный период и промокод */
+.offer {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #16884a;
+  background: color-mix(in srgb, #16884a 10%, transparent);
+  justify-self: start;
+}
+.promo {
+  display: flex;
+  gap: 8px;
+}
+.promo input {
+  flex: 1;
+  text-transform: uppercase;
+}
+.promoApplied {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px dashed #16884a;
+  color: #16884a;
+  font-weight: 600;
+  font-size: 14px;
+}
+.promoDrop {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: underline;
+}

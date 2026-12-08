@@ -17,6 +17,7 @@ export function StudioShell({ children }: { children: ReactNode }) {
         <nav className={s.nav}>
           <Link href="/studio">{t('Публикации')}</Link>
           <Link href="/studio/analytics">{t('Аналитика')}</Link>
+          <Link href="/studio/tiers">{t('Тарифы')}</Link>
           <Link href="/studio/earnings">{t('Доходы')}</Link>
           <Link href="/account">{t('Кабинет')}</Link>
         </nav>

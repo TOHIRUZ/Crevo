@@ -247,3 +247,12 @@
     padding: 0 8px;
   }
 }
+.trial {
+  justify-self: start;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #16884a;
+  background: color-mix(in srgb, #16884a 10%, transparent);
+}

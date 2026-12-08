@@ -89,7 +89,7 @@ function WatchScreen({ id }: { id: string }) {
       .then((loaded) => {
         if (cancelled) return;
         setPost(loaded);
-        document.title = `${loaded.title} · Crevo`;
+        document.title = `${loaded.title} — ${loaded.creator.displayName} · Crevo`;
         // Открытый пост попадает в историю (позицию видео не трогаем).
         if (signedIn && !loaded.locked) {
           void api(`/posts/${id}/progress`, {

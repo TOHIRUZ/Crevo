@@ -24,6 +24,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 export const postInclude = {
   minTier: { select: { id: true, title: true, level: true } },
   media: { orderBy: { position: 'asc' } },
+  cover: true,
 } as const;
 
 type PostRow = {
@@ -37,6 +38,8 @@ type PostRow = {
   visibility: 'public' | 'subscribers' | 'tier';
   minTier: { id: string; title: string; level: number } | null;
   publishedAt: Date;
+  /** Обложка: тот же тип файла, что и в media. */
+  cover?: unknown;
 };
 
 /**
@@ -77,6 +80,10 @@ export async function toPostView<P extends PostRow>(
     },
     videoDurationSec:
       post.media.find((m) => m.kind === 'video')?.durationSec ?? null,
+    // Обложку автор выкладывает для всех: подписываем ссылку и без доступа к посту.
+    cover: post.cover
+      ? ((await signMedia([post.cover] as P['media']))[0] ?? null)
+      : null,
     stats,
   };
 }
@@ -199,12 +206,14 @@ export class PostsService {
   async create(viewer: Viewer, input: CreatePostInput) {
     const creatorId = requireCreator(viewer);
     await this.assertOwnTier(creatorId, input.minTierId);
-    const { mediaIds, ...data } = input;
+    const { mediaIds, coverMediaId, ...data } = input;
     const post = await this.db.$transaction(async (tx) => {
       const created = await tx.post.create({
         data: { ...data, minTierId: data.minTierId ?? null, creatorId },
       });
       await this.media.attach(tx, creatorId, created.id, mediaIds);
+      if (coverMediaId)
+        await this.media.setCover(tx, creatorId, created.id, coverMediaId);
       return created;
     });
     // Уже опубликован (не черновик и не отложен): уведомляем подписчиков. Отложенные разошлёт таймер.
@@ -227,15 +236,25 @@ export class PostsService {
       );
     }
     await this.assertOwnTier(post.creatorId, merged.minTierId);
-    const { mediaIds, ...data } = input;
+    const { mediaIds, coverMediaId, ...data } = input;
     const dropped = await this.db.$transaction(async (tx) => {
       await tx.post.update({
         where: { id: post.id },
         data: { ...data, minTierId: merged.minTierId ?? null },
       });
-      return mediaIds
-        ? this.media.attach(tx, post.creatorId, post.id, mediaIds)
+      const media = mediaIds
+        ? await this.media.attach(tx, post.creatorId, post.id, mediaIds)
         : [];
+      const cover =
+        coverMediaId === undefined
+          ? []
+          : await this.media.setCover(
+              tx,
+              post.creatorId,
+              post.id,
+              coverMediaId,
+            );
+      return [...media, ...cover];
     });
     await this.media.purge(dropped);
     // Черновик стал публикацией: уведомляем (повторно пост не разошлётся, см. Post.notifiedAt).
@@ -246,8 +265,17 @@ export class PostsService {
   async remove(viewer: Viewer, postId: string) {
     const post = await this.ownPost(viewer, postId);
     const media = await this.db.$transaction(async (tx) => {
-      const items = await tx.media.findMany({ where: { postId: post.id } });
-      await tx.media.deleteMany({ where: { postId: post.id } });
+      const items = await tx.media.findMany({
+        where: {
+          OR: [
+            { postId: post.id },
+            ...(post.coverMediaId ? [{ id: post.coverMediaId }] : []),
+          ],
+        },
+      });
+      await tx.media.deleteMany({
+        where: { id: { in: items.map((m) => m.id) } },
+      });
       await tx.post.delete({ where: { id: post.id } });
       return items;
     });

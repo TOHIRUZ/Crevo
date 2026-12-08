@@ -485,3 +485,10 @@
     font-size: 13px;
   }
 }
+.locked[data-cover]::before {
+  background: linear-gradient(
+    180deg,
+    rgba(13, 8, 26, 0.25),
+    rgba(13, 8, 26, 0.7)
+  );
+}

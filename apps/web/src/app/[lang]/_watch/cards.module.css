@@ -471,3 +471,11 @@
     padding: 0 2px;
   }
 }
+/* Обложка автора под замком: затемняем слегка, чтобы картинку было видно. */
+.thumbLocked[data-cover]::before {
+  background: linear-gradient(
+    180deg,
+    rgba(13, 8, 26, 0.08),
+    rgba(13, 8, 26, 0.55)
+  );
+}

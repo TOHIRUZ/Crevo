@@ -114,6 +114,14 @@ export function gradientFor(id: string) {
   return GRADIENTS[h % GRADIENTS.length];
 }
 
+/** Фон закрытого поста: обложка автора (если есть), иначе фирменный градиент. */
+export function lockedBackground(post: Pick<PostView, 'id' | 'cover'>) {
+  const url = post.cover?.status === 'ready' ? post.cover.url : null;
+  return url
+    ? `center / cover no-repeat url("${url.replace(/"/g, '%22')}"), ${gradientFor(post.id)}`
+    : gradientFor(post.id);
+}
+
 /** Подпись группы в истории: «Сегодня», «Вчера» или дата. */
 export function dayLabel(iso: string, now = new Date()) {
   const d = new Date(iso);

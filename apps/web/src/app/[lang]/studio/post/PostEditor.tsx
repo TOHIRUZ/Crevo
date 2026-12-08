@@ -101,6 +101,10 @@ function Editor({
   const [publishAt, setPublishAt] = useState('');
   const [wasDraft, setWasDraft] = useState(true);
   const [items, setItems] = useState<Item[]>([]);
+  /** Обложка: видна всем, даже без доступа к посту. */
+  const [cover, setCover] = useState<Omit<Item, 'key' | 'kind'> | null>(null);
+  const savedCoverId = useRef<string | null>(null);
+  const coverInput = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -162,6 +166,8 @@ function Editor({
           setPublishAt(toLocalInput(p.publishedAt));
         }
         attached.current = new Set(p.media.map((m) => m.id));
+        savedCoverId.current = p.cover?.id ?? null;
+        setCover(p.cover ? { media: p.cover } : null);
         setItems(p.media.map((m) => ({ key: m.id, kind: m.kind, media: m })));
         for (const m of p.media)
           if (m.status === 'processing') void pollVideo(m.id, m.id);
@@ -226,6 +232,57 @@ function Editor({
     }
   }
 
+  async function uploadCover(file: File) {
+    dropCover();
+    const preview = URL.createObjectURL(file);
+    setCover({ preview, progress: 0 });
+    const fail = (msg: string) =>
+      setCover((c) => c && { ...c, error: msg, progress: undefined });
+    const limits = MEDIA_LIMITS.image;
+    if (!(limits.contentTypes as readonly string[]).includes(file.type))
+      return fail(t('Формат не поддерживается'));
+    if (file.size > limits.maxBytes)
+      return fail(
+        t('Больше {0} МБ', Math.round(limits.maxBytes / 1024 / 1024)),
+      );
+    try {
+      const ticket = await api<UploadTicket>('/media/uploads', {
+        auth: true,
+        body: {
+          kind: 'image',
+          contentType: file.type,
+          sizeBytes: file.size,
+          fileName: file.name,
+        },
+      });
+      setCover((c) => c && { ...c, media: ticket.media });
+      await putFile(ticket.upload.url, file, ticket.upload.headers, (p) =>
+        setCover((c) => c && { ...c, progress: p }),
+      );
+      const done = await api<MediaView>(`/media/${ticket.media.id}/complete`, {
+        method: 'POST',
+        auth: true,
+      });
+      setCover((c) => c && { ...c, media: done, progress: undefined });
+    } catch (err) {
+      fail(errorText(err));
+    }
+  }
+
+  /** Убрать обложку из редактора. Новую удаляем сразу, сохранённую удалит сервер при сохранении. */
+  function dropCover() {
+    setCover((c) => {
+      if (c?.preview) URL.revokeObjectURL(c.preview);
+      if (c?.media && c.media.id !== savedCoverId.current) {
+        void api(`/media/${c.media.id}`, {
+          method: 'DELETE',
+          auth: true,
+        }).catch(() => undefined);
+      }
+      return null;
+    });
+  }
+
   function addFiles(files: FileList | null) {
     if (!files) return;
     const room = MAX_MEDIA_PER_POST - items.length;
@@ -256,7 +313,9 @@ function Editor({
     });
   }
 
-  const uploading = items.some((it) => it.progress !== undefined && !it.error);
+  const uploading =
+    items.some((it) => it.progress !== undefined && !it.error) ||
+    Boolean(cover && cover.progress !== undefined && !cover.error);
 
   async function save(e: FormEvent, draft: boolean) {
     e.preventDefault();
@@ -265,6 +324,10 @@ function Editor({
     if (visibility === 'tier' && !minTierId)
       return setError(t('Выберите тариф.'));
     if (schedule && !publishAt) return setError(t('Укажите дату публикации.'));
+    if (schedule && !draft && new Date(publishAt) <= new Date())
+      return setError(
+        t('Время публикации уже прошло. Выберите время в будущем.'),
+      );
     const mediaIds = items
       .filter((it) => it.media && it.media.status !== 'errored' && !it.error)
       .map((it) => it.media!.id);
@@ -276,6 +339,10 @@ function Editor({
       minTierId: visibility === 'tier' ? minTierId : null,
       draft,
       mediaIds,
+      coverMediaId:
+        cover?.media && !cover.error && cover.media.status !== 'errored'
+          ? cover.media.id
+          : null,
       // Публикуем сейчас: при переходе из черновика ставим текущее время.
       ...(schedule
         ? { publishedAt: new Date(publishAt).toISOString() }
@@ -460,6 +527,70 @@ function Editor({
       </section>
 
       <section className={s.section}>
+        <h2 className={s.sectionTitle}>{t('Обложка')}</h2>
+        <span className={f.hint}>
+          {t(
+            'Её видят все, даже без подписки: в ленте, на странице автора и на закрытом посте. Лучше картинка 16:9.',
+          )}
+        </span>
+        {cover ? (
+          <div className={s.cover}>
+            {(cover.preview ?? cover.media?.url) && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={cover.preview ?? cover.media?.url ?? ''} alt="" />
+            )}
+            {cover.error ? (
+              <span className={s.tileErr}>{cover.error}</span>
+            ) : (
+              cover.progress !== undefined && (
+                <span
+                  className={s.bar}
+                  style={{ width: `${cover.progress * 100}%` }}
+                />
+              )
+            )}
+            <div className={s.tools}>
+              <button
+                type="button"
+                className={s.tool}
+                onClick={() => coverInput.current?.click()}
+                aria-label={t('Заменить обложку')}
+              >
+                ↻
+              </button>
+              <button
+                type="button"
+                className={s.tool}
+                onClick={dropCover}
+                aria-label={t('Убрать обложку')}
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className={s.coverEmpty}
+            onClick={() => coverInput.current?.click()}
+          >
+            {t('Выбрать картинку для обложки')}
+          </button>
+        )}
+        <input
+          ref={coverInput}
+          type="file"
+          accept={MEDIA_LIMITS.image.contentTypes.join(',')}
+          hidden
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) void uploadCover(file);
+            e.target.value = '';
+          }}
+        />
+      </section>
+
+      <section className={s.section}>
         <h2 className={s.sectionTitle}>{t('Кто увидит пост')}</h2>
         <div className={s.choices}>
           {choices.map((c) => (
@@ -525,8 +656,16 @@ function Editor({
             className={f.input}
             style={{ maxWidth: 280 }}
             value={publishAt}
+            min={toLocalInput(new Date().toISOString())}
             onChange={(e) => setPublishAt(e.target.value)}
           />
+        )}
+        {schedule && (
+          <span className={f.hint}>
+            {t(
+              'Пост появится в это время, и подписчики сразу получат уведомление в приложении.',
+            )}
+          </span>
         )}
       </section>
 

@@ -187,6 +187,12 @@ export class MediaService {
         throw badRequest('invalid_media', `Файл ${id} не загрузился`);
       }
     }
+    // Обложка не может одновременно быть вложением.
+    if (
+      mediaIds.length &&
+      (await tx.post.count({ where: { coverMediaId: { in: mediaIds } } }))
+    )
+      throw badRequest('invalid_media', 'Обложку нельзя добавить во вложения');
     const dropped = await tx.media.findMany({
       where: { postId, id: { notIn: mediaIds } },
     });
@@ -201,6 +207,49 @@ export class MediaService {
       ),
     );
     return dropped;
+  }
+
+  /**
+   * Ставит или убирает обложку поста. Обложка: загруженная автором картинка, не вложение поста.
+   * Возвращает прежнюю обложку, если она заменена: её файл удаляем после коммита.
+   */
+  async setCover(
+    tx: Db,
+    creatorId: string,
+    postId: string,
+    mediaId: string | null,
+  ): Promise<Media[]> {
+    const post = await tx.post.findUniqueOrThrow({
+      where: { id: postId },
+      select: { coverMediaId: true },
+    });
+    if (post.coverMediaId === mediaId) return [];
+    if (mediaId) {
+      const m = await tx.media.findUnique({
+        where: { id: mediaId },
+        include: { coverOf: { select: { id: true } } },
+      });
+      if (
+        !m ||
+        m.creatorId !== creatorId ||
+        m.postId ||
+        (m.coverOf && m.coverOf.id !== postId)
+      )
+        throw badRequest('invalid_media', `Файл ${mediaId} недоступен`);
+      if (m.kind !== 'image')
+        throw badRequest('invalid_media', 'Обложка должна быть картинкой');
+      if (m.status === 'errored')
+        throw badRequest('invalid_media', `Файл ${mediaId} не загрузился`);
+    }
+    await tx.post.update({
+      where: { id: postId },
+      data: { coverMediaId: mediaId },
+    });
+    if (!post.coverMediaId) return [];
+    const old = await tx.media.findUnique({ where: { id: post.coverMediaId } });
+    if (!old) return [];
+    await tx.media.delete({ where: { id: old.id } });
+    return [old];
   }
 
   /** Удаляет файлы во внешних сервисах. Ошибки только логируем: запись в БД уже удалена. */

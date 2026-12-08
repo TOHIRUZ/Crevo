@@ -237,6 +237,61 @@ describe('посты с медиа', () => {
     expect(await db.media.count()).toBe(0);
   });
 
+  it('обложка видна всем у закрытого поста, заменяется и удаляется с постом', async () => {
+    const token = await creator();
+    const photo = await uploadImage(token);
+    const cover = await uploadImage(token);
+    const created = await call('post', '/posts', token, {
+      title: 'Закрытое видео',
+      body: 'Текст',
+      mediaIds: [photo.id],
+      coverMediaId: cover.id,
+    });
+    expect(created.status).toBe(201);
+    const id = created.body.id as string;
+    expect(created.body.cover.id).toBe(cover.id);
+
+    const guest = postViewSchema.parse(
+      (await call('get', `/posts/${id}`)).body,
+    );
+    expect(guest.locked).toBe(true);
+    expect(guest.media).toEqual([]);
+    expect(guest.cover?.id).toBe(cover.id);
+    expect(guest.cover?.url).toBeTruthy();
+    // Обложка не считается вложением.
+    expect(guest.mediaCount).toEqual({ image: 1, video: 0 });
+
+    // Обложку нельзя сделать вложением, а вложение обложкой.
+    expect(
+      (await call('patch', `/posts/${id}`, token, { mediaIds: [cover.id] }))
+        .status,
+    ).toBe(400);
+    expect(
+      (await call('patch', `/posts/${id}`, token, { coverMediaId: photo.id }))
+        .status,
+    ).toBe(400);
+
+    // Замена: старая обложка удаляется.
+    const next = await uploadImage(token);
+    const upd = await call('patch', `/posts/${id}`, token, {
+      coverMediaId: next.id,
+    });
+    expect(upd.body.cover.id).toBe(next.id);
+    expect(await db.media.findUnique({ where: { id: cover.id } })).toBeNull();
+
+    // Чужую картинку обложкой не поставить.
+    const other = await creator('other@example.com', 'other');
+    const foreign = await uploadImage(other);
+    expect(
+      (await call('patch', `/posts/${id}`, token, { coverMediaId: foreign.id }))
+        .status,
+    ).toBe(400);
+
+    // Пост удалён: обложка тоже.
+    expect((await call('delete', `/posts/${id}`, token)).status).toBe(204);
+    expect(await db.media.findUnique({ where: { id: next.id } })).toBeNull();
+  });
+
   it('нельзя прикрепить чужой файл или файл из другого поста', async () => {
     const anna = await creator();
     const bob = await creator('bob@example.com', 'bob');

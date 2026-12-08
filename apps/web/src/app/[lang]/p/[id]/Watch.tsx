@@ -21,6 +21,7 @@ import {
   audienceText,
   formatDuration,
   gradientFor,
+  lockedBackground,
   plural,
   postKind,
   timeAgo,
@@ -368,7 +369,11 @@ function Stage({ post }: { post: WatchItem }) {
     const media = mediaSummary(post.mediaCount);
     return (
       <div className={s.stage}>
-        <div className={s.locked} style={{ background: gradientFor(post.id) }}>
+        <div
+          className={s.locked}
+          data-cover={post.cover?.url ? '' : undefined}
+          style={{ background: lockedBackground(post) }}
+        >
           <span className={s.lockIcon}>
             <LockIcon size={30} />
           </span>

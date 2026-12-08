@@ -154,25 +154,28 @@ model Subscription {
 }
 
 model Post {
-  id          String         @id @default(cuid())
-  creatorId   String
-  creator     CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
-  title       String
+  id           String         @id @default(cuid())
+  creatorId    String
+  creator      CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  title        String
   /// Превью видно всем, даже без доступа.
-  teaser      String         @default("")
-  body        String
+  teaser       String         @default("")
+  body         String
   /// Черновик видит только автор.
-  draft       Boolean        @default(false)
-  visibility  PostVisibility @default(subscribers)
-  minTierId   String?
-  minTier     Tier?          @relation(fields: [minTierId], references: [id])
-  publishedAt DateTime       @default(now())
+  draft        Boolean        @default(false)
+  visibility   PostVisibility @default(subscribers)
+  minTierId    String?
+  minTier      Tier?          @relation(fields: [minTierId], references: [id])
+  publishedAt  DateTime       @default(now())
   /// Подписчикам разослали уведомление о посте (или решили не рассылать). Защита от повторной рассылки.
-  notifiedAt  DateTime?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  notifiedAt   DateTime?
+  /// Обложка: картинка, которую видят все, даже без доступа к посту. Не входит в media.
+  coverMediaId String?        @unique
+  cover        Media?         @relation("PostCover", fields: [coverMediaId], references: [id], onDelete: SetNull)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
 
-  media         Media[]
+  media         Media[]         @relation("PostMedia")
   reactions     PostReaction[]
   comments      Comment[]
   watchProgress WatchProgress[]
@@ -202,7 +205,9 @@ model Media {
   creatorId            String
   creator              CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
   postId               String?
-  post                 Post?          @relation(fields: [postId], references: [id], onDelete: SetNull)
+  post                 Post?          @relation("PostMedia", fields: [postId], references: [id], onDelete: SetNull)
+  /// Пост, у которого этот файл обложка.
+  coverOf              Post?          @relation("PostCover")
   /// Порядок в посте.
   position             Int            @default(0)
   kind                 MediaKind

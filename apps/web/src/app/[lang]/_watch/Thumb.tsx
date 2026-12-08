@@ -7,6 +7,7 @@ import {
   audienceText,
   formatDuration,
   gradientFor,
+  lockedBackground,
   isNew,
   postKind,
   progressFraction,
@@ -16,7 +17,8 @@ import c from './cards.module.css';
 
 /**
  * Обложка поста 16:9. Видео: кадр из Mux или первый кадр файла; фото: первая фотография;
- * текст: фирменный градиент с заголовком. Закрытый пост: заглушка с замком, содержимое не грузится.
+ * текст: фирменный градиент с заголовком. Обложка автора важнее всего. Закрытый пост: обложка
+ * (или градиент) под замком, содержимое не грузится.
  */
 export function Thumb({
   post,
@@ -46,7 +48,8 @@ export function Thumb({
     visual = (
       <div
         className={c.thumbLocked}
-        style={{ background: gradientFor(post.id) }}
+        data-cover={post.cover?.url ? '' : undefined}
+        style={{ background: lockedBackground(post) }}
       >
         <span className={c.thumbLockIcon}>
           <LockIcon size={size === 'sm' ? 18 : 24} />
@@ -55,6 +58,12 @@ export function Thumb({
           <span className={c.thumbLockText}>{audienceText(post)}</span>
         )}
       </div>
+    );
+  } else if (post.cover?.status === 'ready' && post.cover.url) {
+    // Обложка, которую выбрал автор, важнее кадра из видео.
+    // eslint-disable-next-line @next/next/no-img-element
+    visual = (
+      <img className={c.thumbImg} src={post.cover.url} alt="" loading="lazy" />
     );
   } else if (kind === 'video' && video?.posterUrl) {
     // eslint-disable-next-line @next/next/no-img-element

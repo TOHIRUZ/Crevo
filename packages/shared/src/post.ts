@@ -34,6 +34,8 @@ const postFieldsBase = z.object({
   minTierId: z.string().nullish(),
   /** Отложенная публикация. По умолчанию сразу. */
   publishedAt: z.coerce.date(),
+  /** Обложка (загруженная картинка): видна всем, даже без доступа к посту. null убирает. */
+  coverMediaId: z.string().nullable(),
 });
 
 const postFields = postFieldsBase.extend({
@@ -42,6 +44,7 @@ const postFields = postFieldsBase.extend({
   draft: postFieldsBase.shape.draft.default(false),
   visibility: postVisibilitySchema.default('subscribers'),
   publishedAt: postFieldsBase.shape.publishedAt.optional(),
+  coverMediaId: postFieldsBase.shape.coverMediaId.optional(),
 });
 
 const tierRule = (p: {
@@ -158,6 +161,8 @@ export const postViewSchema = z.object({
   mediaCount: z.object({ image: z.number(), video: z.number() }),
   /** Длина первого видео в секундах (видна и у закрытого поста, как на обложке). */
   videoDurationSec: z.number().nullable(),
+  /** Обложка от автора: приходит всем, и в закрытом посте тоже. */
+  cover: mediaViewSchema.nullable(),
   stats: postStatsSchema,
 });
 export type PostView = z.infer<typeof postViewSchema>;

@@ -43,6 +43,11 @@ export default function AccountScreen() {
         onPress={() => router.push('/subscriptions')}
       />
       <Button
+        title="Уведомления"
+        variant="secondary"
+        onPress={() => router.push('/notifications')}
+      />
+      <Button
         title="Выйти"
         variant="secondary"
         onPress={() => void signOut()}

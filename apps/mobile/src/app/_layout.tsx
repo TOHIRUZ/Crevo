@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'react-native';
 import { Loading } from '../components/ui';
 import { AuthProvider, useAuth } from '../lib/auth';
+import { useOpenFromPush } from '../lib/push';
 import { useColors } from '../lib/theme';
 
 export default function RootLayout() {
@@ -36,6 +37,7 @@ function Routes() {
   const { ready, me } = useAuth();
   if (!ready) return <Loading />;
   const signedIn = Boolean(me);
+  useOpenFromPush(ready && signedIn);
   return (
     <Stack
       screenOptions={{
@@ -49,6 +51,10 @@ function Routes() {
         <Stack.Screen name="post/[id]" options={{ title: '' }} />
         <Stack.Screen name="search" options={{ title: 'Поиск' }} />
         <Stack.Screen name="library/[list]" options={{ title: '' }} />
+        <Stack.Screen
+          name="notifications"
+          options={{ title: 'Уведомления' }}
+        />
         <Stack.Screen
           name="delete-account"
           options={{ title: 'Удаление аккаунта' }}

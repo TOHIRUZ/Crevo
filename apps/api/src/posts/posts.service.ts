@@ -18,6 +18,7 @@ import {
 import { requireCreator } from '../creators/creators.service.js';
 import type { Media, Prisma } from '../generated/prisma/client.js';
 import { MediaService } from '../media/media.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 export const postInclude = {
@@ -171,6 +172,8 @@ export class PostsService {
   constructor(
     @Inject(PrismaService) private readonly db: PrismaService,
     @Inject(MediaService) private readonly media: MediaService,
+    @Inject(NotificationsService)
+    private readonly notifications: NotificationsService,
   ) {}
 
   private signMedia = (items: Media[]) =>
@@ -204,6 +207,8 @@ export class PostsService {
       await this.media.attach(tx, creatorId, created.id, mediaIds);
       return created;
     });
+    // Уже опубликован (не черновик и не отложен): уведомляем подписчиков. Отложенные разошлёт таймер.
+    this.notifications.dispatchSoon(post.id);
     return this.ownerView(post.id, viewer);
   }
 
@@ -233,6 +238,8 @@ export class PostsService {
         : [];
     });
     await this.media.purge(dropped);
+    // Черновик стал публикацией: уведомляем (повторно пост не разошлётся, см. Post.notifiedAt).
+    this.notifications.dispatchSoon(post.id);
     return this.ownerView(post.id, viewer);
   }
 

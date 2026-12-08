@@ -93,6 +93,7 @@ export class AccountService {
       await tx.postReaction.deleteMany({ where: { userId: user.id } });
       await tx.watchProgress.deleteMany({ where: { userId: user.id } });
       await tx.watchLater.deleteMany({ where: { userId: user.id } });
+      await tx.pushDevice.deleteMany({ where: { userId: user.id } });
 
       if (profile) {
         await tx.subscription.updateMany({

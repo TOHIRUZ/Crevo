@@ -65,6 +65,10 @@ model User {
   comments        Comment[]
   watchProgress   WatchProgress[]
   watchLater      WatchLater[]
+  pushDevices     PushDevice[]
+
+  /// Пуш-уведомления о новых постах в приложении (общий выключатель).
+  notifyPush      Boolean @default(true)
 }
 
 model CreatorProfile {
@@ -129,6 +133,8 @@ model Subscription {
   currentPeriodEnd   DateTime
   /// Отменено, но доступ сохраняется до currentPeriodEnd.
   cancelAtPeriodEnd  Boolean            @default(false)
+  /// Присылать уведомления о новых постах этого автора (колокольчик у подписки).
+  notify             Boolean            @default(true)
   /// Через кого оплачена подписка; null для тестового провайдера.
   provider           PaymentProvider?
   /// Ссылка на подписку в магазине приложений (App Store, Google Play).
@@ -159,6 +165,8 @@ model Post {
   minTierId   String?
   minTier     Tier?          @relation(fields: [minTierId], references: [id])
   publishedAt DateTime       @default(now())
+  /// Подписчикам разослали уведомление о посте (или решили не рассылать). Защита от повторной рассылки.
+  notifiedAt  DateTime?
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
@@ -169,6 +177,7 @@ model Post {
   watchLater    WatchLater[]
 
   @@index([creatorId, publishedAt])
+  @@index([notifiedAt, publishedAt])
 }
 
 enum MediaKind {
@@ -473,3 +482,26 @@ model WatchLater {
   @@id([userId, postId])
   @@index([userId, createdAt])
 }
+
+// ---------- Пуш-уведомления ----------
+
+enum PushPlatform {
+  ios
+  android
+  web
+}
+
+/** Устройство с приложением Crevo: токен Expo Push для уведомлений. Один токен = одно устройство. */
+model PushDevice {
+  id         String       @id @default(cuid())
+  userId     String
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// ExponentPushToken[...]
+  token      String       @unique
+  platform   PushPlatform
+  createdAt  DateTime     @default(now())
+  lastSeenAt DateTime     @default(now())
+
+  @@index([userId])
+}
+

@@ -1,0 +1,261 @@
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type OnApplicationBootstrap,
+  type OnApplicationShutdown,
+} from '@nestjs/common';
+import type {
+  NotificationSettings,
+  PostPushData,
+  PushPlatform,
+} from '@crevo/shared';
+import { notFound } from '../common/errors.js';
+import {
+  DAY_MS,
+  type Viewer,
+  isSubscriptionEntitled,
+} from '../domain/access.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import {
+  PUSH_SENDER,
+  type PushMessage,
+  type PushSender,
+} from './push.sender.js';
+
+/** Посты старше суток (например, опубликованные задним числом) не рассылаем. */
+const STALE_MS = DAY_MS;
+/** Как часто проверять отложенные посты, у которых наступило время публикации. */
+const TICK_MS = 60 * 1000;
+/** Заголовок пуша длиннее не нужен: телефон всё равно обрежет. */
+const MAX_TEXT = 140;
+
+export type DispatchResult = {
+  postId: string;
+  status: 'sent' | 'skipped';
+  /** Сколько устройств приняли пуш. */
+  push: number;
+};
+
+const cut = (text: string) =>
+  text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1)}…` : text;
+
+/**
+ * Пуш-уведомления о новых постах в приложении (Expo Push -> APNs / FCM).
+ *
+ * Кому: подписчикам с действующей подпиской на автора, у которых включён колокольчик у этой
+ * подписки (Subscription.notify) и общий выключатель (User.notifyPush), на все их устройства.
+ * Когда: сразу после публикации; для отложенных постов, когда наступило publishedAt
+ * (проверка раз в минуту). Post.notifiedAt не даёт разослать один пост дважды.
+ * В пуше только имя автора и заголовок: их и так видно без подписки.
+ */
+@Injectable()
+export class NotificationsService
+  implements OnApplicationBootstrap, OnApplicationShutdown
+{
+  private readonly log = new Logger(NotificationsService.name);
+  private timer: NodeJS.Timeout | null = null;
+  private ticking = false;
+
+  constructor(
+    @Inject(PrismaService) private readonly db: PrismaService,
+    @Inject(PUSH_SENDER) private readonly push: PushSender,
+  ) {}
+
+  onApplicationBootstrap() {
+    // В тестах и в разовых задачах (cron) фоновой проверки нет: её запускают явно.
+    if (
+      process.env.NODE_ENV === 'test' ||
+      process.env.NOTIFY_SCHEDULER === 'off'
+    )
+      return;
+    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.timer.unref();
+  }
+
+  onApplicationShutdown() {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  private async tick() {
+    if (this.ticking) return;
+    this.ticking = true;
+    try {
+      await this.sendDue();
+    } catch (err) {
+      this.log.error(`Рассылка: ${String(err)}`);
+    } finally {
+      this.ticking = false;
+    }
+  }
+
+  // ---------- Рассылка ----------
+
+  /** После сохранения поста: если он уже опубликован, разослать, не задерживая ответ автору. */
+  dispatchSoon(postId: string) {
+    void this.dispatch(postId).catch((err: unknown) =>
+      this.log.error(`Рассылка поста ${postId}: ${String(err)}`),
+    );
+  }
+
+  /** Опубликованные, но ещё не разосланные посты (в том числе отложенные, чьё время пришло). */
+  async sendDue(now = new Date()) {
+    const due = await this.db.post.findMany({
+      where: { notifiedAt: null, draft: false, publishedAt: { lte: now } },
+      select: { id: true },
+      orderBy: { publishedAt: 'asc' },
+      take: 50,
+    });
+    const results: DispatchResult[] = [];
+    for (const { id } of due) {
+      const r = await this.dispatch(id, now);
+      if (r) results.push(r);
+    }
+    return results;
+  }
+
+  async dispatch(
+    postId: string,
+    now = new Date(),
+  ): Promise<DispatchResult | null> {
+    const post = await this.db.post.findUnique({
+      where: { id: postId },
+      include: { creator: true },
+    });
+    if (!post || post.draft || post.notifiedAt || post.publishedAt > now)
+      return null;
+    // Забираем пост себе: параллельный вызов (таймер, второй экземпляр API) получит count 0.
+    const claimed = await this.db.post.updateMany({
+      where: { id: post.id, notifiedAt: null },
+      data: { notifiedAt: now },
+    });
+    if (claimed.count === 0) return null;
+    const skipped: DispatchResult = { postId, status: 'skipped', push: 0 };
+    if (post.creator.deletedAt) return skipped;
+    if (now.getTime() - post.publishedAt.getTime() > STALE_MS) return skipped;
+
+    const subs = await this.db.subscription.findMany({
+      where: {
+        creatorId: post.creatorId,
+        notify: true,
+        status: { not: 'expired' },
+        subscriber: {
+          deletedAt: null,
+          notifyPush: true,
+          id: { not: post.creator.userId },
+        },
+      },
+      include: {
+        subscriber: { select: { pushDevices: { select: { token: true } } } },
+      },
+    });
+    const data: PostPushData = { type: 'new_post', postId: post.id };
+    const messages: PushMessage[] = subs
+      .filter((s) => isSubscriptionEntitled({ ...s, tierLevel: 0 }, now))
+      .flatMap((s) =>
+        s.subscriber.pushDevices.map((d) => ({
+          to: d.token,
+          title: cut(post.creator.displayName),
+          body: cut(`Новый пост: ${post.title || 'без названия'}`),
+          data,
+          sound: 'default' as const,
+          channelId: 'new-posts',
+        })),
+      );
+    if (messages.length === 0) return { postId, status: 'sent', push: 0 };
+
+    const tickets = await this.push.send(messages);
+    let pushed = 0;
+    const dead: string[] = [];
+    tickets.forEach((t, i) => {
+      if (t.status === 'ok') pushed++;
+      else if (t.details?.error === 'DeviceNotRegistered')
+        dead.push(messages[i].to);
+      else this.log.warn(`Пуш ${post.id}: ${t.message ?? 'ошибка'}`);
+    });
+    // Приложение удалили или запретили уведомления: токен больше не нужен.
+    if (dead.length)
+      await this.db.pushDevice.deleteMany({ where: { token: { in: dead } } });
+    return { postId, status: 'sent', push: pushed };
+  }
+
+  // ---------- Настройки ----------
+
+  async settings(
+    viewer: Viewer,
+    now = new Date(),
+  ): Promise<NotificationSettings> {
+    const [user, subs] = await Promise.all([
+      this.db.user.findUniqueOrThrow({
+        where: { id: viewer.userId },
+        select: { notifyPush: true, _count: { select: { pushDevices: true } } },
+      }),
+      this.db.subscription.findMany({
+        where: {
+          subscriberId: viewer.userId,
+          status: { not: 'expired' },
+          creator: { deletedAt: null },
+        },
+        include: {
+          creator: {
+            select: {
+              id: true,
+              handle: true,
+              displayName: true,
+              avatarUrl: true,
+            },
+          },
+        },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
+    return {
+      push: { enabled: user.notifyPush, devices: user._count.pushDevices },
+      creators: subs
+        .filter((s) => isSubscriptionEntitled({ ...s, tierLevel: 0 }, now))
+        .map((s) => ({
+          creatorId: s.creator.id,
+          handle: s.creator.handle,
+          displayName: s.creator.displayName,
+          avatarUrl: s.creator.avatarUrl,
+          enabled: s.notify,
+        })),
+    };
+  }
+
+  async update(viewer: Viewer, push: boolean) {
+    await this.db.user.update({
+      where: { id: viewer.userId },
+      data: { notifyPush: push },
+    });
+    return this.settings(viewer);
+  }
+
+  async setCreatorNotify(viewer: Viewer, creatorId: string, enabled: boolean) {
+    const res = await this.db.subscription.updateMany({
+      where: { subscriberId: viewer.userId, creatorId },
+      data: { notify: enabled },
+    });
+    if (res.count === 0) throw notFound('Подписка');
+    return { creatorId, enabled };
+  }
+
+  // ---------- Устройства ----------
+
+  /** Токен мог принадлежать другому аккаунту на этом телефоне: переносим на текущего. */
+  async registerDevice(viewer: Viewer, token: string, platform: PushPlatform) {
+    await this.db.pushDevice.upsert({
+      where: { token },
+      create: { token, platform, userId: viewer.userId },
+      update: { userId: viewer.userId, platform, lastSeenAt: new Date() },
+    });
+    return { ok: true };
+  }
+
+  async unregisterDevice(viewer: Viewer, token: string) {
+    await this.db.pushDevice.deleteMany({
+      where: { token, userId: viewer.userId },
+    });
+    return { ok: true };
+  }
+}

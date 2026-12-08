@@ -14,6 +14,7 @@ import {
   type AuthResult,
   type MeResult,
 } from './api';
+import { registerForPush, unregisterPush } from './push';
 import { deleteToken, loadToken, saveToken } from './token';
 
 type AuthState = {
@@ -38,6 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<MeResult | null>(null);
 
   const signOut = useCallback(async () => {
+    await unregisterPush();
     setApiToken(null);
     setMe(null);
     await deleteToken();
@@ -60,6 +62,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })();
     return () => setUnauthorizedHandler(null);
   }, [signOut]);
+
+  // Вошли: регистрируем телефон для пушей о новых постах (первый раз спросит разрешение).
+  const userId = me?.user.id;
+  useEffect(() => {
+    if (userId) void registerForPush();
+  }, [userId]);
 
   const finish = useCallback(async (res: AuthResult) => {
     await saveToken(res.token);

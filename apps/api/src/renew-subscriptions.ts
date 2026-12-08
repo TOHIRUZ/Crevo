@@ -3,6 +3,7 @@
 import './env.js';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
+import { NotificationsService } from './notifications/notifications.service.js';
 import { PayoutsService } from './payouts/payouts.service.js';
 import { SubscriptionsService } from './subscriptions/subscriptions.service.js';
 
@@ -14,4 +15,9 @@ console.log(JSON.stringify({ job: 'renew-subscriptions', ...result }));
 // Заодно сверяем выплаты авторам, которые остались в обработке у провайдера.
 const payouts = await app.get(PayoutsService).reconcile();
 console.log(JSON.stringify({ job: 'reconcile-payouts', ...payouts }));
+// Страховка: отложенные посты, которые API по какой-то причине не разослал сам.
+const notified = await app.get(NotificationsService).sendDue();
+console.log(
+  JSON.stringify({ job: 'notify-new-posts', posts: notified.length }),
+);
 await app.close();

@@ -54,6 +54,7 @@ export type CreatorPage = {
       status: SubscriptionStatus;
       currentPeriodEnd: string;
       tier: { id: string; title: string; level: number };
+      notify: boolean;
     } | null;
   } | null;
 };

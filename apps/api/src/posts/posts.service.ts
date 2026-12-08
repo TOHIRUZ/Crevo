@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   type CreatePostInput,
   type MediaView,
+  type PostStats,
   type PostView,
   type UpdatePostInput,
   validatePostTierRule,
@@ -47,6 +48,7 @@ export async function toPostView<P extends PostRow>(
   sub: SubscriptionForAccess | null,
   now: Date,
   signMedia: (media: P['media']) => Promise<MediaView[]>,
+  stats: PostStats = EMPTY_STATS,
 ): Promise<PostView> {
   const access = canViewPost(
     viewer,
@@ -71,7 +73,55 @@ export async function toPostView<P extends PostRow>(
       image: post.media.filter((m) => m.kind === 'image').length,
       video: post.media.filter((m) => m.kind === 'video').length,
     },
+    stats,
   };
+}
+
+const EMPTY_STATS: PostStats = {
+  likes: 0,
+  dislikes: 0,
+  comments: 0,
+  myReaction: null,
+};
+
+/**
+ * Лайки, дизлайки, число комментариев и оценка зрителя для страницы постов: три запроса на всю страницу.
+ */
+export async function loadPostStats(
+  db: PrismaService,
+  postIds: string[],
+  viewer: Viewer | null,
+): Promise<Map<string, PostStats>> {
+  const result = new Map<string, PostStats>(
+    postIds.map((id) => [id, { ...EMPTY_STATS }]),
+  );
+  if (postIds.length === 0) return result;
+  const [reactions, comments, mine] = await Promise.all([
+    db.postReaction.groupBy({
+      by: ['postId', 'value'],
+      where: { postId: { in: postIds } },
+      _count: { _all: true },
+    }),
+    db.comment.groupBy({
+      by: ['postId'],
+      where: { postId: { in: postIds } },
+      _count: { _all: true },
+    }),
+    viewer
+      ? db.postReaction.findMany({
+          where: { postId: { in: postIds }, userId: viewer.userId },
+          select: { postId: true, value: true },
+        })
+      : [],
+  ]);
+  for (const r of reactions) {
+    const s = result.get(r.postId)!;
+    if (r.value === 'like') s.likes = r._count._all;
+    else s.dislikes = r._count._all;
+  }
+  for (const c of comments) result.get(c.postId)!.comments = c._count._all;
+  for (const m of mine) result.get(m.postId)!.myReaction = m.value;
+  return result;
 }
 
 /** Автор в ответе с постом: для ссылки на его страницу. */
@@ -98,7 +148,15 @@ export class PostsService {
       where: { id: postId },
       include: postInclude,
     });
-    return toPostView(post, viewer, null, new Date(), this.signMedia);
+    const stats = await loadPostStats(this.db, [post.id], viewer);
+    return toPostView(
+      post,
+      viewer,
+      null,
+      new Date(),
+      this.signMedia,
+      stats.get(post.id),
+    );
   }
 
   async create(viewer: Viewer, input: CreatePostInput) {
@@ -164,10 +222,20 @@ export class PostsService {
     if (!post || ((post.publishedAt > now || post.draft) && !isOwner)) {
       throw notFound('Пост');
     }
-    const sub = await this.viewerSubscription(viewer, post.creatorId);
+    const [sub, stats] = await Promise.all([
+      this.viewerSubscription(viewer, post.creatorId),
+      loadPostStats(this.db, [post.id], viewer),
+    ]);
     // Автор нужен экрану поста в приложении (шапка со ссылкой на страницу автора).
     return {
-      ...(await toPostView(post, viewer, sub, now, this.signMedia)),
+      ...(await toPostView(
+        post,
+        viewer,
+        sub,
+        now,
+        this.signMedia,
+        stats.get(post.id),
+      )),
       creator: post.creator,
     };
   }
@@ -196,11 +264,20 @@ export class PostsService {
       take: limit + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     });
-    const sub = await this.viewerSubscription(viewer, creator.id);
     const page = posts.slice(0, limit);
+    const [sub, stats] = await Promise.all([
+      this.viewerSubscription(viewer, creator.id),
+      loadPostStats(
+        this.db,
+        page.map((p) => p.id),
+        viewer,
+      ),
+    ]);
     return {
       items: await Promise.all(
-        page.map((p) => toPostView(p, viewer, sub, now, this.signMedia)),
+        page.map((p) =>
+          toPostView(p, viewer, sub, now, this.signMedia, stats.get(p.id)),
+        ),
       ),
       nextCursor: posts.length > limit ? page[page.length - 1].id : null,
     };
@@ -244,6 +321,11 @@ export class PostsService {
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     });
     const page = posts.slice(0, limit);
+    const stats = await loadPostStats(
+      this.db,
+      page.map((p) => p.id),
+      viewer,
+    );
     return {
       items: await Promise.all(
         page.map(async (p) => ({
@@ -253,6 +335,7 @@ export class PostsService {
             byCreator.get(p.creatorId) ?? null,
             now,
             this.signMedia,
+            stats.get(p.id),
           )),
           creator: p.creator,
         })),
@@ -261,7 +344,7 @@ export class PostsService {
     };
   }
 
-  private async viewerSubscription(
+  async viewerSubscription(
     viewer: Viewer | null,
     creatorId: string,
   ): Promise<SubscriptionForAccess | null> {

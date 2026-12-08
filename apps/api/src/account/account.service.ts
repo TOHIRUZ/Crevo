@@ -88,6 +88,10 @@ export class AccountService {
         data: { removedAt: now },
       });
 
+      // Комментарии и оценки — личные данные: удаляем вместе с аккаунтом.
+      await tx.comment.deleteMany({ where: { authorId: user.id } });
+      await tx.postReaction.deleteMany({ where: { userId: user.id } });
+
       if (profile) {
         await tx.subscription.updateMany({
           where: { creatorId: profile.id, status: { not: 'expired' } },

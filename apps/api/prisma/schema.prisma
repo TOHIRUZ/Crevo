@@ -61,6 +61,8 @@ model User {
   /// Заявки на выплату, которые этот админ рассмотрел.
   reviewedPayouts Payout[] @relation("PayoutReviewer")
   tvLogins        TvLogin[]
+  reactions       PostReaction[]
+  comments        Comment[]
 }
 
 model CreatorProfile {
@@ -158,7 +160,9 @@ model Post {
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
-  media Media[]
+  media     Media[]
+  reactions PostReaction[]
+  comments  Comment[]
 
   @@index([creatorId, publishedAt])
 }
@@ -395,4 +399,38 @@ model TvLogin {
   createdAt      DateTime  @default(now())
 
   @@index([expiresAt])
+}
+
+enum ReactionValue {
+  like
+  dislike
+}
+
+/// Лайк или дизлайк поста. Один голос на пару (пост, пользователь): смена оценки обновляет строку.
+model PostReaction {
+  postId    String
+  post      Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  value     ReactionValue
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@id([postId, userId])
+  @@index([postId, value])
+  @@index([userId])
+}
+
+/// Комментарий к посту. Писать и читать может тот, кому открыт пост.
+model Comment {
+  id        String   @id @default(cuid())
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([postId, createdAt])
+  @@index([authorId])
 }

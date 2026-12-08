@@ -65,6 +65,47 @@ export const updatePostSchema = postFieldsBase.partial();
 export type UpdatePostInput = z.infer<typeof updatePostSchema>;
 export const validatePostTierRule = tierRule;
 
+/** Оценка поста: лайк или дизлайк. Один голос на пользователя. */
+export const reactionValueSchema = z.enum(['like', 'dislike']);
+export type ReactionValue = z.infer<typeof reactionValueSchema>;
+
+/** PUT /posts/:id/reaction. null снимает оценку. */
+export const setReactionSchema = z.object({ value: reactionValueSchema.nullable() });
+export type SetReactionInput = z.infer<typeof setReactionSchema>;
+
+/** Счётчики под постом. Видны всем, даже у закрытого поста; myReaction у гостя null. */
+export const postStatsSchema = z.object({
+  likes: z.number(),
+  dislikes: z.number(),
+  comments: z.number(),
+  myReaction: reactionValueSchema.nullable(),
+});
+export type PostStats = z.infer<typeof postStatsSchema>;
+
+export const MAX_COMMENT_LENGTH = 2000;
+
+export const createCommentSchema = z.object({
+  body: z.string().trim().min(1).max(MAX_COMMENT_LENGTH),
+});
+export type CreateCommentInput = z.infer<typeof createCommentSchema>;
+
+/** Комментарий в ответе API. */
+export const commentViewSchema = z.object({
+  id: z.string(),
+  postId: z.string(),
+  body: z.string(),
+  createdAt: z.string(),
+  author: z.object({
+    id: z.string(),
+    displayName: z.string(),
+    /** Комментарий написал автор поста: клиент выделяет его. */
+    isPostAuthor: z.boolean(),
+  }),
+  /** Зритель может удалить: свой комментарий или любой под своим постом. */
+  canDelete: z.boolean(),
+});
+export type CommentView = z.infer<typeof commentViewSchema>;
+
 /** Пост в ответе API. Закрытый пост приходит без body и media, но со счётчиком вложений. */
 export const postViewSchema = z.object({
   id: z.string(),
@@ -83,5 +124,6 @@ export const postViewSchema = z.object({
   media: z.array(mediaViewSchema),
   /** Сколько фото и видео в посте: видно и в закрытом посте («3 фото, 1 видео»). */
   mediaCount: z.object({ image: z.number(), video: z.number() }),
+  stats: postStatsSchema,
 });
 export type PostView = z.infer<typeof postViewSchema>;

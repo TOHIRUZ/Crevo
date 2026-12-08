@@ -36,6 +36,9 @@ export default function Home() {
             ))}
           </nav>
           <div className={s.headerActions}>
+            <Link href="/browse" className={s.linkBtn}>
+              Смотреть
+            </Link>
             <Link href="/login" className={s.linkBtn}>
               Войти
             </Link>

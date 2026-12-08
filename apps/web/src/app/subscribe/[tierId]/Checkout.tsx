@@ -18,6 +18,7 @@ import {
 } from '../../../lib/api';
 import s from '../../_auth/form.module.css';
 import { useMe } from '../../_auth/useMe';
+import { resetSession } from '../../_watch/session';
 import c from './checkout.module.css';
 
 const NEW_CARD = 'new';
@@ -172,6 +173,8 @@ export function Checkout({ params }: { params: Promise<{ tierId: string }> }) {
         }
         res = final;
       }
+      // Боковое меню покажет нового автора в «Мои авторы».
+      resetSession();
       if (res.payment.status === 'failed') {
         setError(errorText(new ApiRequestError(402, 'payment_failed', '')));
         setStep({ kind: 'choose' });

@@ -2,6 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   type CreatePostInput,
   type MediaView,
+  type PostKindFilter,
+  type PostStats,
   type PostView,
   type UpdatePostInput,
   validatePostTierRule,
@@ -14,11 +16,11 @@ import {
   isSubscriptionEntitled,
 } from '../domain/access.js';
 import { requireCreator } from '../creators/creators.service.js';
-import type { Media } from '../generated/prisma/client.js';
+import type { Media, Prisma } from '../generated/prisma/client.js';
 import { MediaService } from '../media/media.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
-const postInclude = {
+export const postInclude = {
   minTier: { select: { id: true, title: true, level: true } },
   media: { orderBy: { position: 'asc' } },
 } as const;
@@ -30,7 +32,7 @@ type PostRow = {
   teaser: string;
   body: string;
   draft: boolean;
-  media: Pick<Media, 'kind'>[];
+  media: Pick<Media, 'kind' | 'durationSec'>[];
   visibility: 'public' | 'subscribers' | 'tier';
   minTier: { id: string; title: string; level: number } | null;
   publishedAt: Date;
@@ -47,6 +49,7 @@ export async function toPostView<P extends PostRow>(
   sub: SubscriptionForAccess | null,
   now: Date,
   signMedia: (media: P['media']) => Promise<MediaView[]>,
+  stats: PostStats = EMPTY_STATS,
 ): Promise<PostView> {
   const access = canViewPost(
     viewer,
@@ -71,11 +74,92 @@ export async function toPostView<P extends PostRow>(
       image: post.media.filter((m) => m.kind === 'image').length,
       video: post.media.filter((m) => m.kind === 'video').length,
     },
+    videoDurationSec:
+      post.media.find((m) => m.kind === 'video')?.durationSec ?? null,
+    stats,
   };
 }
 
+const EMPTY_STATS: PostStats = {
+  likes: 0,
+  dislikes: 0,
+  comments: 0,
+  myReaction: null,
+  views: 0,
+  myProgress: null,
+  inWatchLater: false,
+};
+
+/**
+ * Счётчики и отметки зрителя для страницы постов: лайки, дизлайки, комментарии, просмотры,
+ * его оценка, прогресс просмотра и «Смотреть позже». Несколько запросов на всю страницу, не на пост.
+ */
+export async function loadPostStats(
+  db: PrismaService,
+  postIds: string[],
+  viewer: Viewer | null,
+): Promise<Map<string, PostStats>> {
+  const result = new Map<string, PostStats>(
+    postIds.map((id) => [id, { ...EMPTY_STATS }]),
+  );
+  if (postIds.length === 0) return result;
+  const [reactions, comments, mine, views, progress, later] = await Promise.all(
+    [
+      db.postReaction.groupBy({
+        by: ['postId', 'value'],
+        where: { postId: { in: postIds } },
+        _count: { _all: true },
+      }),
+      db.comment.groupBy({
+        by: ['postId'],
+        where: { postId: { in: postIds } },
+        _count: { _all: true },
+      }),
+      viewer
+        ? db.postReaction.findMany({
+            where: { postId: { in: postIds }, userId: viewer.userId },
+            select: { postId: true, value: true },
+          })
+        : [],
+      db.watchProgress.groupBy({
+        by: ['postId'],
+        where: { postId: { in: postIds } },
+        _count: { _all: true },
+      }),
+      viewer
+        ? db.watchProgress.findMany({
+            where: { postId: { in: postIds }, userId: viewer.userId },
+            select: {
+              postId: true,
+              positionSec: true,
+              durationSec: true,
+              completed: true,
+            },
+          })
+        : [],
+      viewer
+        ? db.watchLater.findMany({
+            where: { postId: { in: postIds }, userId: viewer.userId },
+            select: { postId: true },
+          })
+        : [],
+    ],
+  );
+  for (const r of reactions) {
+    const s = result.get(r.postId)!;
+    if (r.value === 'like') s.likes = r._count._all;
+    else s.dislikes = r._count._all;
+  }
+  for (const c of comments) result.get(c.postId)!.comments = c._count._all;
+  for (const m of mine) result.get(m.postId)!.myReaction = m.value;
+  for (const v of views) result.get(v.postId)!.views = v._count._all;
+  for (const { postId, ...p } of progress) result.get(postId)!.myProgress = p;
+  for (const l of later) result.get(l.postId)!.inWatchLater = true;
+  return result;
+}
+
 /** Автор в ответе с постом: для ссылки на его страницу. */
-const creatorRefSelect = {
+export const creatorRefSelect = {
   id: true,
   handle: true,
   displayName: true,
@@ -98,7 +182,15 @@ export class PostsService {
       where: { id: postId },
       include: postInclude,
     });
-    return toPostView(post, viewer, null, new Date(), this.signMedia);
+    const stats = await loadPostStats(this.db, [post.id], viewer);
+    return toPostView(
+      post,
+      viewer,
+      null,
+      new Date(),
+      this.signMedia,
+      stats.get(post.id),
+    );
   }
 
   async create(viewer: Viewer, input: CreatePostInput) {
@@ -164,10 +256,20 @@ export class PostsService {
     if (!post || ((post.publishedAt > now || post.draft) && !isOwner)) {
       throw notFound('Пост');
     }
-    const sub = await this.viewerSubscription(viewer, post.creatorId);
+    const [sub, stats] = await Promise.all([
+      this.viewerSubscription(viewer, post.creatorId),
+      loadPostStats(this.db, [post.id], viewer),
+    ]);
     // Автор нужен экрану поста в приложении (шапка со ссылкой на страницу автора).
     return {
-      ...(await toPostView(post, viewer, sub, now, this.signMedia)),
+      ...(await toPostView(
+        post,
+        viewer,
+        sub,
+        now,
+        this.signMedia,
+        stats.get(post.id),
+      )),
       creator: post.creator,
     };
   }
@@ -196,11 +298,20 @@ export class PostsService {
       take: limit + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     });
-    const sub = await this.viewerSubscription(viewer, creator.id);
     const page = posts.slice(0, limit);
+    const [sub, stats] = await Promise.all([
+      this.viewerSubscription(viewer, creator.id),
+      loadPostStats(
+        this.db,
+        page.map((p) => p.id),
+        viewer,
+      ),
+    ]);
     return {
       items: await Promise.all(
-        page.map((p) => toPostView(p, viewer, sub, now, this.signMedia)),
+        page.map((p) =>
+          toPostView(p, viewer, sub, now, this.signMedia, stats.get(p.id)),
+        ),
       ),
       nextCursor: posts.length > limit ? page[page.length - 1].id : null,
     };
@@ -244,6 +355,11 @@ export class PostsService {
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     });
     const page = posts.slice(0, limit);
+    const stats = await loadPostStats(
+      this.db,
+      page.map((p) => p.id),
+      viewer,
+    );
     return {
       items: await Promise.all(
         page.map(async (p) => ({
@@ -253,6 +369,7 @@ export class PostsService {
             byCreator.get(p.creatorId) ?? null,
             now,
             this.signMedia,
+            stats.get(p.id),
           )),
           creator: p.creator,
         })),
@@ -261,7 +378,172 @@ export class PostsService {
     };
   }
 
-  private async viewerSubscription(
+  /** Опубликованный пост действующего автора: то, что видят все, кроме самого автора. */
+  static published(now: Date): Prisma.PostWhereInput {
+    return {
+      publishedAt: { lte: now },
+      draft: false,
+      creator: { deletedAt: null },
+    };
+  }
+
+  static kindFilter(kind?: PostKindFilter): Prisma.PostWhereInput {
+    switch (kind) {
+      case 'video':
+        return { media: { some: { kind: 'video' } } };
+      case 'photo':
+        return {
+          media: { some: { kind: 'image' }, none: { kind: 'video' } },
+        };
+      case 'text':
+        return { media: { none: {} } };
+      default:
+        return {};
+    }
+  }
+
+  /**
+   * Посты разных авторов для зрителя: доступ считается по его подписке на каждого автора,
+   * закрытые приходят без содержимого. Счётчики и подписки грузятся пачкой на всю страницу.
+   */
+  async renderMany<
+    P extends PostRow & {
+      media: Media[];
+      creator: {
+        id: string;
+        handle: string;
+        displayName: string;
+        avatarUrl: string | null;
+      };
+    },
+  >(viewer: Viewer | null, posts: P[], now = new Date()) {
+    const creatorIds = [...new Set(posts.map((p) => p.creatorId))];
+    const [subs, stats] = await Promise.all([
+      viewer && creatorIds.length
+        ? this.db.subscription.findMany({
+            where: {
+              subscriberId: viewer.userId,
+              creatorId: { in: creatorIds },
+            },
+            include: { tier: { select: { level: true } } },
+          })
+        : [],
+      loadPostStats(
+        this.db,
+        posts.map((p) => p.id),
+        viewer,
+      ),
+    ]);
+    const byCreator = new Map<string, SubscriptionForAccess>(
+      subs.map((sub) => [
+        sub.creatorId,
+        {
+          status: sub.status,
+          currentPeriodEnd: sub.currentPeriodEnd,
+          tierLevel: sub.tier.level,
+        },
+      ]),
+    );
+    return Promise.all(
+      posts.map(async (p) => ({
+        ...(await toPostView(
+          p,
+          viewer,
+          byCreator.get(p.creatorId) ?? null,
+          now,
+          this.signMedia,
+          stats.get(p.id),
+        )),
+        creator: p.creator,
+      })),
+    );
+  }
+
+  /**
+   * Главная: новые публикации всех авторов, с поиском по заголовку и фильтром по типу.
+   * Закрытые посты тоже показываем (заголовок, обложка-заглушка, длительность), чтобы зритель
+   * знал, что есть у автора. ДОГАДКА: порядок просто по дате, без рекомендаций.
+   */
+  async explore(
+    viewer: Viewer | null,
+    opts: {
+      cursor?: string;
+      limit?: string;
+      q?: string;
+      kind?: PostKindFilter;
+    },
+  ) {
+    const limit = Math.min(Math.max(Number(opts.limit) || 24, 1), 60);
+    const now = new Date();
+    const q = opts.q?.trim().slice(0, 100);
+    const posts = await this.db.post.findMany({
+      where: {
+        AND: [
+          PostsService.published(now),
+          PostsService.kindFilter(opts.kind),
+          q
+            ? {
+                OR: [
+                  { title: { contains: q, mode: 'insensitive' } },
+                  { teaser: { contains: q, mode: 'insensitive' } },
+                  {
+                    creator: {
+                      displayName: { contains: q, mode: 'insensitive' },
+                    },
+                  },
+                ],
+              }
+            : {},
+        ],
+      },
+      include: { ...postInclude, creator: { select: creatorRefSelect } },
+      orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+      ...(opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {}),
+    });
+    const page = posts.slice(0, limit);
+    return {
+      items: await this.renderMany(viewer, page, now),
+      nextCursor: posts.length > limit ? page[page.length - 1].id : null,
+    };
+  }
+
+  /** «Следующее» рядом с плеером: сначала другие посты этого автора, потом новые у остальных. */
+  async related(viewer: Viewer | null, postId: string, limitRaw?: string) {
+    const limit = Math.min(Math.max(Number(limitRaw) || 12, 1), 30);
+    const now = new Date();
+    const post = await this.db.post.findUnique({
+      where: { id: postId },
+      select: { id: true, creatorId: true },
+    });
+    if (!post) throw notFound('Пост');
+    const include = { ...postInclude, creator: { select: creatorRefSelect } };
+    const same = await this.db.post.findMany({
+      where: {
+        ...PostsService.published(now),
+        creatorId: post.creatorId,
+        id: { not: post.id },
+      },
+      include,
+      orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+    });
+    const others =
+      same.length < limit
+        ? await this.db.post.findMany({
+            where: {
+              ...PostsService.published(now),
+              creatorId: { not: post.creatorId },
+            },
+            include,
+            orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
+            take: limit - same.length,
+          })
+        : [];
+    return { items: await this.renderMany(viewer, [...same, ...others], now) };
+  }
+
+  async viewerSubscription(
     viewer: Viewer | null,
     creatorId: string,
   ): Promise<SubscriptionForAccess | null> {

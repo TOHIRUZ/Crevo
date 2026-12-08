@@ -67,6 +67,8 @@ const errorTexts: Record<string, string> = {
   payout_not_requested: 'Заявку уже обработали. Обновите страницу.',
   payouts_not_configured: 'Выплаты пока не подключены.',
   admin_only: 'Раздел только для администраторов.',
+  post_locked: 'Оценки и комментарии доступны подписчикам, которым открыт пост.',
+  not_found: 'Не найдено. Возможно, это уже удалили.',
   resend_not_supported: 'Click не отправляет код повторно. Введите данные карты ещё раз.',
 };
 
@@ -81,7 +83,7 @@ export const getToken = () => (typeof window === 'undefined' ? null : window.loc
 export const setToken = (token: string) => window.localStorage.setItem(TOKEN_KEY, token);
 export const clearToken = () => window.localStorage.removeItem(TOKEN_KEY);
 
-export async function api<T>(path: string, init: { method?: string; body?: unknown; auth?: boolean } = {}): Promise<T> {
+export async function api<T>(path: string, init: { method?: string; body?: unknown; auth?: boolean; keepalive?: boolean } = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
   if (init.auth) {
@@ -94,6 +96,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
       method: init.method ?? (init.body !== undefined ? 'POST' : 'GET'),
       headers,
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      // Запрос доживает до конца, даже если вкладку закрывают (позиция просмотра).
+      keepalive: init.keepalive,
     });
   } catch {
     throw new ApiRequestError(0, 'network', 'network');

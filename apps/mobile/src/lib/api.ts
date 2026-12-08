@@ -82,6 +82,7 @@ const errorTexts: Record<string, string> = {
   not_found: 'Не найдено.',
   network: 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.',
   validation_failed: 'Проверьте введённые данные.',
+  post_locked: 'Оценки и комментарии доступны тем, кому открыт пост.',
 };
 
 export function errorText(err: unknown): string {

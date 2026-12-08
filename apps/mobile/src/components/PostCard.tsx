@@ -7,6 +7,7 @@ import { useColors } from '../lib/theme';
 import { Avatar } from './Avatar';
 import { LockedBox } from './LockedBox';
 import { MediaCover } from './PostMedia';
+import { Reactions } from './Reactions';
 
 type Props = {
   post: PostView;
@@ -76,6 +77,7 @@ export function PostCard({ post, creator }: Props) {
           </>
         )}
       </Pressable>
+      <Reactions post={post} onComments={open} />
     </View>
   );
 }

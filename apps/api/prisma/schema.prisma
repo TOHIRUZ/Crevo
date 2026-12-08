@@ -213,6 +213,8 @@ model Media {
   muxUploadId   String?        @unique
   muxAssetId    String?        @unique
   muxPlaybackId String?
+  /// Готовая MP4-копия в Mux для скачивания в приложение: "720p" или "480p" (если исходник меньше 720p).
+  muxDownloadRendition String?
   width         Int?
   height        Int?
   durationSec   Float?

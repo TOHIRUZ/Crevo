@@ -9,18 +9,30 @@ import {
 } from 'react';
 import {
   api,
+  ApiRequestError,
   setApiToken,
   setUnauthorizedHandler,
   type AuthResult,
   type MeResult,
 } from './api';
+import { clearAllDownloads } from './downloads';
 import { registerForPush, unregisterPush } from './push';
-import { deleteToken, loadToken, saveToken } from './token';
+import {
+  deleteToken,
+  loadCachedMe,
+  loadToken,
+  saveCachedMe,
+  saveToken,
+} from './token';
 
 type AuthState = {
   /** null: ещё читаем токен с устройства. */
   ready: boolean;
   me: MeResult | null;
+  /** Открыли без интернета по сохранённому входу: работают только скачанные видео. */
+  offline: boolean;
+  /** Повторить проверку входа, когда появилась сеть. */
+  retry: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (
     email: string,
@@ -37,12 +49,23 @@ const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [me, setMe] = useState<MeResult | null>(null);
+  const [offline, setOffline] = useState(false);
+
+  const fetchMe = useCallback(async () => {
+    const result = await api<MeResult>('/me');
+    setMe(result);
+    setOffline(false);
+    await saveCachedMe(JSON.stringify(result)).catch(() => undefined);
+  }, []);
 
   const signOut = useCallback(async () => {
     await unregisterPush();
     setApiToken(null);
     setMe(null);
+    setOffline(false);
     await deleteToken();
+    await saveCachedMe(null).catch(() => undefined);
+    await clearAllDownloads();
   }, []);
 
   useEffect(() => {
@@ -52,28 +75,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (saved) {
         setApiToken(saved);
         try {
-          setMe(await api<MeResult>('/me'));
-        } catch {
-          // Нет сети: не выкидываем из аккаунта, но и показать ленту не можем. Просим войти снова.
-          setApiToken(null);
+          await fetchMe();
+        } catch (err) {
+          // Нет сети: открываем по сохранённому профилю, чтобы были доступны скачанные видео.
+          const cached = await loadCachedMe().catch(() => null);
+          if (
+            err instanceof ApiRequestError &&
+            err.code === 'network' &&
+            cached
+          ) {
+            setMe(JSON.parse(cached) as MeResult);
+            setOffline(true);
+          } else {
+            setApiToken(null);
+          }
         }
       }
       setReady(true);
     })();
     return () => setUnauthorizedHandler(null);
-  }, [signOut]);
+  }, [signOut, fetchMe]);
+
+  const retry = useCallback(async () => {
+    await fetchMe().catch(() => undefined);
+  }, [fetchMe]);
 
   // Вошли: регистрируем телефон для пушей о новых постах (первый раз спросит разрешение).
   const userId = me?.user.id;
   useEffect(() => {
-    if (userId) void registerForPush();
-  }, [userId]);
+    if (userId && !offline) void registerForPush();
+  }, [userId, offline]);
 
-  const finish = useCallback(async (res: AuthResult) => {
-    await saveToken(res.token);
-    setApiToken(res.token);
-    setMe(await api<MeResult>('/me'));
-  }, []);
+  const finish = useCallback(
+    async (res: AuthResult) => {
+      await saveToken(res.token);
+      setApiToken(res.token);
+      await fetchMe();
+    },
+    [fetchMe],
+  );
 
   const signIn = useCallback(
     async (email: string, password: string) =>
@@ -101,8 +141,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ ready, me, signIn, signUp, signOut, deleteAccount }),
-    [ready, me, signIn, signUp, signOut, deleteAccount],
+    () => ({
+      ready,
+      me,
+      offline,
+      retry,
+      signIn,
+      signUp,
+      signOut,
+      deleteAccount,
+    }),
+    [ready, me, offline, retry, signIn, signUp, signOut, deleteAccount],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -1,4 +1,5 @@
 import {
+  offlineUntil,
   canViewPost,
   isSubscriptionEntitled,
   type SubscriptionForAccess,
@@ -167,5 +168,41 @@ describe('addMonth', () => {
     expect(addMonth(new Date('2026-12-15T00:00:00Z')).toISOString()).toBe(
       '2027-01-15T00:00:00.000Z',
     );
+  });
+});
+
+describe('offlineUntil', () => {
+  const now = new Date('2026-12-01T00:00:00Z');
+  const day = 24 * 60 * 60 * 1000;
+  it('подписчик: не дольше подписки, с льготным периодом для past_due', () => {
+    const sub = {
+      status: 'active' as const,
+      currentPeriodEnd: new Date(now.getTime() + 5 * day),
+      tierLevel: 1,
+    };
+    const yes = { allowed: true, reason: 'subscribed' as const };
+    expect(offlineUntil(yes, sub, now)).toEqual(sub.currentPeriodEnd);
+    expect(
+      offlineUntil(yes, { ...sub, status: 'past_due' }, now)?.getTime(),
+    ).toBe(sub.currentPeriodEnd.getTime() + 3 * day);
+    const long = {
+      ...sub,
+      currentPeriodEnd: new Date(now.getTime() + 90 * day),
+    };
+    expect(offlineUntil(yes, long, now)?.getTime()).toBe(
+      now.getTime() + 30 * day,
+    );
+  });
+  it('открытый пост: 30 дней; закрытый: нельзя', () => {
+    expect(
+      offlineUntil({ allowed: true, reason: 'public' }, null, now)?.getTime(),
+    ).toBe(now.getTime() + 30 * day);
+    expect(
+      offlineUntil(
+        { allowed: false, reason: 'subscription_required' },
+        null,
+        now,
+      ),
+    ).toBeNull();
   });
 });

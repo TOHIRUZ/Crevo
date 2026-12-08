@@ -84,6 +84,11 @@ const errorTexts: Record<string, string> = {
   network: 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.',
   validation_failed: 'Проверьте введённые данные.',
   post_locked: 'Оценки и комментарии доступны тем, кому открыт пост.',
+  download_preparing:
+    'Видео готовится к скачиванию. Попробуйте через несколько минут.',
+  download_failed:
+    'Загрузка прервалась. Проверьте интернет и попробуйте ещё раз.',
+  no_video: 'В этом посте нет видео.',
 };
 
 export function errorText(err: unknown): string {

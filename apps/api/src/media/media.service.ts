@@ -45,6 +45,10 @@ export interface MuxEvent {
     playback_ids?: { id: string; policy: string }[];
     tracks?: { type: string; max_width?: number; max_height?: number }[];
     errors?: { type?: string; messages?: string[] };
+    /** У событий video.asset.static_rendition.*: разрешение копии, например "720p". */
+    resolution?: string;
+    name?: string;
+    status?: string;
   };
 }
 
@@ -251,6 +255,37 @@ export class MediaService {
     return base;
   }
 
+  /**
+   * Ссылка на файл видео для скачивания в приложение. null: Mux ещё готовит MP4-копию
+   * (для старых видео копию заказываем здесь же), клиент попросит позже.
+   */
+  async downloadLink(m: Media, ttlSec: number, now = new Date()) {
+    if (m.kind !== 'video' || m.status !== 'ready') return null;
+    const expiresAt = new Date(now.getTime() + ttlSec * 1000);
+    if (m.muxPlaybackId && this.mux) {
+      if (!m.muxDownloadRendition) {
+        if (m.muxAssetId)
+          await this.mux.requestDownloadRenditions(m.muxAssetId);
+        return null;
+      }
+      return {
+        url: this.mux.downloadUrl(
+          m.muxPlaybackId,
+          m.muxDownloadRendition,
+          expiresAt,
+        ),
+        expiresAt,
+      };
+    }
+    if (m.storageKey) {
+      return {
+        url: await this.storage.presignGet(m.storageKey, ttlSec),
+        expiresAt,
+      };
+    }
+    return null;
+  }
+
   async handleMuxEvent(event: MuxEvent) {
     const d = event.data;
     switch (event.type) {
@@ -284,6 +319,20 @@ export class MediaService {
         });
         // Файл удалили, пока Mux его обрабатывал: удаляем и сам ассет.
         if (!res.count && this.mux) await this.mux.deleteAsset(d.id);
+        return;
+      }
+      case 'video.asset.static_rendition.ready': {
+        const resolution =
+          d.resolution ?? d.name?.replace(/\.mp4$/, '') ?? null;
+        if (!resolution || !d.asset_id) return;
+        // 720p лучше 480p: 480p записываем, только если 720p ещё нет.
+        await this.db.media.updateMany({
+          where: {
+            muxAssetId: d.asset_id,
+            ...(resolution === '720p' ? {} : { muxDownloadRendition: null }),
+          },
+          data: { muxDownloadRendition: resolution },
+        });
         return;
       }
       case 'video.asset.errored':

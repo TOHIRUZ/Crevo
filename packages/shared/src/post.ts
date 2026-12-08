@@ -172,3 +172,30 @@ export type WatchProgressInput = z.infer<typeof watchProgressSchema>;
 /** Разделы главной по типу поста. */
 export const postKindFilterSchema = z.enum(['video', 'photo', 'text']);
 export type PostKindFilter = z.infer<typeof postKindFilterSchema>;
+
+// Скачивание видео в приложение для просмотра без интернета
+
+/** Ответ POST /posts/:id/download: ссылки на файлы видео поста и срок офлайн-доступа. */
+export type PostDownload = {
+  postId: string;
+  /** Смотреть без интернета можно до этого момента; потом приложение проверит доступ заново. */
+  offlineUntil: string;
+  /** Ссылки на скачивание живут недолго: качать сразу. */
+  items: {
+    mediaId: string;
+    url: string;
+    durationSec: number | null;
+    width: number | null;
+    height: number | null;
+  }[];
+};
+
+export const checkDownloadsSchema = z.object({
+  postIds: z.array(z.string().min(1)).max(500),
+});
+export type CheckDownloadsInput = z.infer<typeof checkDownloadsSchema>;
+
+/** Ответ POST /me/downloads/check: какие скачанные посты ещё можно смотреть. */
+export type DownloadsCheck = {
+  items: { postId: string; allowed: boolean; offlineUntil: string | null }[];
+};

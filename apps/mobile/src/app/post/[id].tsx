@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -30,6 +31,7 @@ import {
   timeAgo,
   viewsText,
 } from '../../lib/format';
+import { useDownloads } from '../../lib/downloads';
 import { useColors } from '../../lib/theme';
 import { useWatchLater } from '../../lib/useWatchLater';
 
@@ -78,6 +80,9 @@ function Watch({ post }: { post: FeedItem }) {
   const [related, setRelated] = useState<FeedItem[]>([]);
   const [startAt] = useState(() => resumeFrom(post));
   const later = useWatchLater(post.id, post.stats.inWatchLater);
+  const downloads = useDownloads();
+  const downloaded = downloads.entries.some((e) => e.postId === post.id);
+  const downloading = downloads.progress[post.id];
   const lastSent = useRef(0);
 
   useEffect(() => {
@@ -172,6 +177,44 @@ function Watch({ post }: { post: FeedItem }) {
               active={later.saved}
               onPress={() => void later.toggle()}
             />
+            {video && downloads.supported && (
+              <Chip
+                icon={
+                  downloaded
+                    ? 'checkmark-circle'
+                    : downloading !== undefined
+                      ? 'cloud-download'
+                      : 'download-outline'
+                }
+                label={
+                  downloaded
+                    ? 'Скачано'
+                    : downloading !== undefined
+                      ? `${Math.round(downloading * 100)}%`
+                      : 'Скачать'
+                }
+                active={downloaded}
+                onPress={() => {
+                  if (downloading !== undefined) return;
+                  if (downloaded) {
+                    Alert.alert('Удалить с телефона?', post.title, [
+                      { text: 'Отмена', style: 'cancel' },
+                      {
+                        text: 'Удалить',
+                        style: 'destructive',
+                        onPress: () => void downloads.remove(post.id),
+                      },
+                    ]);
+                    return;
+                  }
+                  downloads
+                    .download(post)
+                    .catch((err: unknown) =>
+                      Alert.alert('Не удалось скачать', errorText(err)),
+                    );
+                }}
+              />
+            )}
             <Chip
               icon="share-outline"
               label="Поделиться"

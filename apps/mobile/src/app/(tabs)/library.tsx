@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { VideoCard } from '../../components/VideoCard';
+import { formatSize, useDownloads } from '../../lib/downloads';
 import { api, type FeedItem, type Page } from '../../lib/api';
 import { useColors } from '../../lib/theme';
 
@@ -58,6 +59,7 @@ export default function LibraryScreen() {
   const c = useColors();
   const [data, setData] = useState<Record<string, FeedItem[] | null>>({});
   const [refreshing, setRefreshing] = useState(false);
+  const downloads = useDownloads();
 
   const load = useCallback(async () => {
     const entries = await Promise.all(
@@ -94,6 +96,26 @@ export default function LibraryScreen() {
         />
       }
     >
+      {downloads.supported && (
+        <Pressable
+          style={[styles.head, { marginBottom: 26 }]}
+          onPress={() => router.push('/downloads')}
+          accessibilityRole="button"
+        >
+          <Ionicons name="download-outline" size={22} color={c.brand} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, { color: c.text }]}>Скачанные</Text>
+            <Text style={{ color: c.muted, fontSize: 13 }}>
+              {downloads.entries.length
+                ? `${downloads.entries.length} · ${formatSize(
+                    downloads.entries.reduce((n, e) => n + e.sizeBytes, 0),
+                  )} · смотреть без интернета`
+                : 'Смотрите без интернета'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={c.muted} />
+        </Pressable>
+      )}
       {SHELVES.map((s) => {
         const items = data[s.key];
         return (

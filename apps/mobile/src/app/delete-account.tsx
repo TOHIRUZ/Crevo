@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -23,7 +24,7 @@ export default function DeleteAccountScreen() {
   const [busy, setBusy] = useState(false);
 
   async function submit() {
-    if (!password) return setError('Введите пароль.');
+    if (!password) return setError(t('Введите пароль.'));
     setBusy(true);
     setError(null);
     try {
@@ -44,22 +45,25 @@ export default function DeleteAccountScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <Text style={[styles.title, { color: c.text }]}>
-          Удалить аккаунт навсегда?
+          {t('Удалить аккаунт навсегда?')}
         </Text>
         <Text style={[styles.text, { color: c.text }]}>
-          Аккаунт удалится и в приложении, и на сайте crevo.uz. Восстановить его
-          нельзя.
+          {t(
+            'Аккаунт удалится и в приложении, и на сайте crevo.uz. Восстановить его нельзя.',
+          )}
         </Text>
         <Text style={[styles.text, { color: c.muted }]}>
-          {
-            '• Все подписки закончатся сразу, без возврата за оставшиеся дни.\n• Привязанные карты будут отвязаны.\n• Имя и email будут стёрты.'
-          }
+          {t(
+            '• Все подписки закончатся сразу, без возврата за оставшиеся дни.\n• Привязанные карты будут отвязаны.\n• Имя и email будут стёрты.',
+          )}
           {me?.creatorProfile
-            ? '\n• Страница автора, посты и файлы будут удалены, подписчики потеряют доступ.'
+            ? t(
+                '\n• Страница автора, посты и файлы будут удалены, подписчики потеряют доступ.',
+              )
             : ''}
         </Text>
         <Field
-          label="Пароль для подтверждения"
+          label={t('Пароль для подтверждения')}
           value={password}
           onChangeText={setPassword}
           secureTextEntry
@@ -69,7 +73,7 @@ export default function DeleteAccountScreen() {
         />
         {error ? <ErrorBox text={error} /> : null}
         <Button
-          title="Удалить аккаунт"
+          title={t('Удалить аккаунт')}
           variant="danger"
           onPress={submit}
           loading={busy}

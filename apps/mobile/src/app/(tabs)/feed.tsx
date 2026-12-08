@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
@@ -88,8 +89,10 @@ export default function FeedScreen() {
         feed.error ? undefined : (
           <View style={{ paddingTop: 60 }}>
             <Message
-              title="Пока ничего нового"
-              text="Здесь появятся новые посты авторов, на которых вы подписаны."
+              title={t('Пока ничего нового')}
+              text={t(
+                'Здесь появятся новые посты авторов, на которых вы подписаны.',
+              )}
             />
           </View>
         )

@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack } from 'expo-router';
 import { useState } from 'react';
@@ -19,7 +20,7 @@ export default function SearchScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
-      <Stack.Screen options={{ title: 'Поиск' }} />
+      <Stack.Screen options={{ title: t('Поиск') }} />
       <View
         style={[
           styles.field,
@@ -31,7 +32,7 @@ export default function SearchScreen() {
           style={[styles.input, { color: c.text }]}
           value={text}
           onChangeText={setText}
-          placeholder="Видео, посты и авторы"
+          placeholder={t('Видео, посты и авторы')}
           placeholderTextColor={c.muted}
           returnKeyType="search"
           autoFocus
@@ -40,8 +41,8 @@ export default function SearchScreen() {
       </View>
       {!q ? (
         <Message
-          title="Что посмотрим?"
-          text="Введите название или имя автора."
+          title={t('Что посмотрим?')}
+          text={t('Введите название или имя автора.')}
         />
       ) : list.items === null && !list.error ? (
         <Loading />
@@ -57,8 +58,8 @@ export default function SearchScreen() {
           ListEmptyComponent={
             list.error ? undefined : (
               <Message
-                title="Ничего не нашлось"
-                text="Попробуйте другие слова."
+                title={t('Ничего не нашлось')}
+                text={t('Попробуйте другие слова.')}
               />
             )
           }

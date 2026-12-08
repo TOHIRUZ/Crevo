@@ -112,7 +112,11 @@ export interface EarningsView {
     createdAt: string;
     subscriberName: string | null;
     tierTitle: string | null;
-    kind: 'initial' | 'renewal' | null;
+    /** Купленный пост (kind = post_purchase). */
+    postTitle: string | null;
+    /** Сообщение к донату. */
+    message: string | null;
+    kind: 'initial' | 'renewal' | 'donation' | 'post_purchase' | null;
   }[];
   rules: {
     /** Комиссия платформы в процентах, например 10. */

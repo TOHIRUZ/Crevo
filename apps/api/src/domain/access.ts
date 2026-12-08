@@ -29,6 +29,8 @@ export interface PostForAccess {
   visibility: PostVisibility;
   /** Уровень минимального тарифа, для visibility = tier. */
   minTierLevel?: number | null;
+  /** Зритель купил этот пост отдельно: доступ навсегда, без подписки. */
+  purchased?: boolean;
 }
 
 export interface AccessDecision {
@@ -65,6 +67,7 @@ export function canViewPost(
   if (viewer.creatorProfileId && viewer.creatorProfileId === post.creatorId) {
     return { allowed: true, reason: 'owner' };
   }
+  if (post.purchased) return { allowed: true, reason: 'purchased' };
   if (!subscription || !isSubscriptionEntitled(subscription, now)) {
     return { allowed: false, reason: 'subscription_required' };
   }
@@ -78,4 +81,26 @@ export function canViewPost(
     }
   }
   return { allowed: true, reason: 'subscribed' };
+}
+
+/** Сколько скачанное видео живёт в приложении без проверки на сервере. */
+export const OFFLINE_MAX_DAYS = 30;
+
+/**
+ * До какого момента скачанный пост можно смотреть без интернета.
+ * Подписчик: не дольше, чем действует подписка (с льготным периодом), и не дольше OFFLINE_MAX_DAYS.
+ * Открытый пост, автор, админ: OFFLINE_MAX_DAYS. Приложение продлевает срок при проверке онлайн.
+ */
+export function offlineUntil(
+  decision: AccessDecision,
+  subscription: SubscriptionForAccess | null,
+  now: Date = new Date(),
+): Date | null {
+  if (!decision.allowed) return null;
+  const max = now.getTime() + OFFLINE_MAX_DAYS * DAY_MS;
+  if (decision.reason !== 'subscribed' || !subscription) return new Date(max);
+  const end =
+    subscription.currentPeriodEnd.getTime() +
+    (subscription.status === 'past_due' ? PAST_DUE_GRACE_DAYS * DAY_MS : 0);
+  return new Date(Math.min(max, end));
 }

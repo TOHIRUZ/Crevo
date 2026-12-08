@@ -30,6 +30,8 @@ export class FileVideoProvider implements VideoProvider {
 }
 
 const MUX_API = 'https://api.mux.com';
+/** Какие MP4-копии просим у Mux для скачивания, в порядке предпочтения. */
+export const DOWNLOAD_RENDITIONS = ['720p', '480p'] as const;
 
 export class MuxVideoProvider implements VideoProvider {
   readonly kind = 'mux' as const;
@@ -77,6 +79,10 @@ export class MuxVideoProvider implements VideoProvider {
         new_asset_settings: {
           playback_policies: ['signed'],
           passthrough: mediaId,
+          // MP4-копии для скачивания в приложение. 480p на случай, если исходник меньше 720p (Mux не увеличивает).
+          static_renditions: DOWNLOAD_RENDITIONS.map((resolution) => ({
+            resolution,
+          })),
         },
       },
     );
@@ -112,6 +118,21 @@ export class MuxVideoProvider implements VideoProvider {
       streamUrl: `https://stream.mux.com/${playbackId}.m3u8?token=${this.token(playbackId, 'v', exp)}`,
       posterUrl: `https://image.mux.com/${playbackId}/thumbnail.jpg?token=${this.token(playbackId, 't', exp)}`,
     };
+  }
+
+  /** MP4-копии для видео, загруженных до появления скачивания. Уже созданные Mux отклонит: это не ошибка. */
+  async requestDownloadRenditions(assetId: string) {
+    for (const resolution of DOWNLOAD_RENDITIONS) {
+      await this.call('POST', `/video/v1/assets/${assetId}/static-renditions`, {
+        resolution,
+      }).catch(() => undefined);
+    }
+  }
+
+  /** Подписанная ссылка на MP4-файл для скачивания (тот же токен, что у потока). */
+  downloadUrl(playbackId: string, rendition: string, expiresAt: Date) {
+    const exp = Math.floor(expiresAt.getTime() / 1000);
+    return `https://stream.mux.com/${playbackId}/${rendition}.mp4?token=${this.token(playbackId, 'v', exp)}`;
   }
 
   /** Заголовок mux-signature: "t=<unix>,v1=<hex hmac sha256 от `${t}.${body}`>". */

@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { MediaView, PostView } from '@crevo/shared';
 import { API_URL } from './config';
 
@@ -54,6 +55,7 @@ export type CreatorPage = {
       status: SubscriptionStatus;
       currentPeriodEnd: string;
       tier: { id: string; title: string; level: number };
+      notify: boolean;
     } | null;
   } | null;
 };
@@ -83,16 +85,23 @@ const errorTexts: Record<string, string> = {
   network: 'Нет связи с сервером. Проверьте интернет и попробуйте ещё раз.',
   validation_failed: 'Проверьте введённые данные.',
   post_locked: 'Оценки и комментарии доступны тем, кому открыт пост.',
+  download_preparing:
+    'Видео готовится к скачиванию. Попробуйте через несколько минут.',
+  download_failed:
+    'Загрузка прервалась. Проверьте интернет и попробуйте ещё раз.',
+  no_video: 'В этом посте нет видео.',
 };
 
 export function errorText(err: unknown): string {
   if (err instanceof ApiRequestError) {
     return (
-      errorTexts[err.code] ??
-      (err.status >= 500 ? 'Ошибка на сервере. Попробуйте позже.' : err.message)
+      (errorTexts[err.code] ? t(errorTexts[err.code]) : undefined) ??
+      (err.status >= 500
+        ? t('Ошибка на сервере. Попробуйте позже.')
+        : err.message)
     );
   }
-  return 'Что-то пошло не так. Попробуйте ещё раз.';
+  return t('Что-то пошло не так. Попробуйте ещё раз.');
 }
 
 let token: string | null = null;

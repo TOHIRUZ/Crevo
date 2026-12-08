@@ -83,6 +83,8 @@ export class CreatorsService {
               status: sub.status,
               currentPeriodEnd: sub.currentPeriodEnd,
               tier: sub.tier,
+              /** Колокольчик: пуши о новых постах этого автора. */
+              notify: sub.notify,
             }
           : null,
     };

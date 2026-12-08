@@ -279,3 +279,102 @@ describe('комментарии', () => {
     });
   });
 });
+
+describe('ответы и лайки комментариев', () => {
+  it('ответы собираются в ветку одного уровня, счётчики и лайки видны', async () => {
+    const { author, fan, stranger, lockedId, openId } = await setup();
+    const top = await call('post', `/posts/${lockedId}/comments`, fan, {
+      body: 'Вопрос',
+    });
+    const reply = await call('post', `/posts/${lockedId}/comments`, author, {
+      body: 'Ответ',
+      parentId: top.body.id,
+    });
+    expect(reply.status).toBe(201);
+    expect(reply.body).toMatchObject({
+      parentId: top.body.id,
+      replyCount: 0,
+      likes: 0,
+      author: { isPostAuthor: true },
+    });
+    // Ответ на ответ попадает в ту же ветку.
+    const nested = await call('post', `/posts/${lockedId}/comments`, fan, {
+      body: '@Анна спасибо',
+      parentId: reply.body.id,
+    });
+    expect(nested.body.parentId).toBe(top.body.id);
+
+    // В списке поста только верхний уровень, у него счётчик ответов.
+    const list = await call('get', `/posts/${lockedId}/comments`, fan);
+    expect(list.body.items).toHaveLength(1);
+    expect(list.body.items[0]).toMatchObject({
+      id: top.body.id,
+      parentId: null,
+      replyCount: 2,
+    });
+    // Счётчик комментариев поста считает и ответы.
+    expect(
+      (await call('get', `/posts/${lockedId}`, fan)).body.stats.comments,
+    ).toBe(3);
+
+    const replies = await call('get', `/comments/${top.body.id}/replies`, fan);
+    expect(replies.body.items.map((c: { body: string }) => c.body)).toEqual([
+      'Ответ',
+      '@Анна спасибо',
+    ]);
+    // Без доступа к посту ветку не прочитать; ответ к комментарию другого поста нельзя.
+    expect(
+      (await call('get', `/comments/${top.body.id}/replies`, stranger)).status,
+    ).toBe(403);
+    expect(
+      (
+        await call('post', `/posts/${openId}/comments`, fan, {
+          body: 'x',
+          parentId: top.body.id,
+        })
+      ).status,
+    ).toBe(404);
+
+    // Лайки: повторный не удваивает, лайк автора поста отмечается.
+    let like = await call('put', `/comments/${top.body.id}/like`, fan, {
+      liked: true,
+    });
+    expect(like.body).toEqual({
+      likes: 1,
+      likedByMe: true,
+      likedByPostAuthor: false,
+    });
+    await call('put', `/comments/${top.body.id}/like`, fan, { liked: true });
+    like = await call('put', `/comments/${top.body.id}/like`, author, {
+      liked: true,
+    });
+    expect(like.body).toEqual({
+      likes: 2,
+      likedByMe: true,
+      likedByPostAuthor: true,
+    });
+    const seen = await call('get', `/posts/${lockedId}/comments`, fan);
+    expect(seen.body.items[0]).toMatchObject({
+      likes: 2,
+      likedByMe: true,
+      likedByPostAuthor: true,
+    });
+    like = await call('put', `/comments/${top.body.id}/like`, fan, {
+      liked: false,
+    });
+    expect(like.body).toMatchObject({ likes: 1, likedByMe: false });
+    expect(
+      (
+        await call('put', `/comments/${top.body.id}/like`, stranger, {
+          liked: true,
+        })
+      ).status,
+    ).toBe(403);
+
+    // Удаление комментария удаляет ветку.
+    await call('delete', `/comments/${top.body.id}`, author);
+    expect(
+      (await call('get', `/posts/${lockedId}`, fan)).body.stats.comments,
+    ).toBe(0);
+  });
+});

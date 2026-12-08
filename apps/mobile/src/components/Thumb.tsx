@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
@@ -13,7 +14,7 @@ import {
 
 /**
  * Обложка 16:9. Видео: кадр из Mux; фото: первая фотография; иначе цветная обложка с заголовком.
- * Закрытый пост: замок, содержимое не грузится.
+ * Обложка автора важнее всего. Закрытый пост: обложка (если есть) под замком, содержимое не грузится.
  */
 export function Thumb({
   post,
@@ -31,7 +32,10 @@ export function Thumb({
   const image = post.media.find(
     (m) => m.kind === 'image' && m.status === 'ready',
   );
-  const picture = video?.posterUrl ?? (kind !== 'video' ? image?.url : null);
+  // Обложку автор выкладывает для всех: она важнее кадра и видна даже у закрытого поста.
+  const cover = post.cover?.status === 'ready' ? post.cover.url : null;
+  const picture =
+    cover ?? video?.posterUrl ?? (kind !== 'video' ? image?.url : null);
   const duration =
     post.videoDurationSec ??
     video?.durationSec ??
@@ -47,6 +51,17 @@ export function Thumb({
     >
       {post.locked ? (
         <View style={styles.center}>
+          {cover && (
+            <>
+              <Image
+                source={cover}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
+                transition={150}
+              />
+              <View style={[StyleSheet.absoluteFill, styles.dim]} />
+            </>
+          )}
           <View style={[styles.lock, small && styles.lockSmall]}>
             <Ionicons name="lock-closed" color="#fff" size={small ? 16 : 22} />
           </View>
@@ -78,7 +93,7 @@ export function Thumb({
       )}
       {isNew(post) && (
         <Text style={[styles.newBadge, small && styles.newBadgeSmall]}>
-          НОВОЕ
+          {t('НОВОЕ')}
         </Text>
       )}
       <View style={styles.badges}>
@@ -87,7 +102,7 @@ export function Thumb({
         ) : kind === 'photo' ? (
           <Text style={styles.badge}>▣ {post.mediaCount.image}</Text>
         ) : kind === 'text' ? (
-          <Text style={styles.badge}>Текст</Text>
+          <Text style={styles.badge}>{t('Текст')}</Text>
         ) : null}
       </View>
       {progress > 0 && (
@@ -106,6 +121,7 @@ export function Thumb({
 
 const styles = StyleSheet.create({
   thumb: { width: '100%', aspectRatio: 16 / 9, overflow: 'hidden' },
+  dim: { backgroundColor: 'rgba(13,8,26,0.35)' },
   center: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',

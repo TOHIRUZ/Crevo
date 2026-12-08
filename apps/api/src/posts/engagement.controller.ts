@@ -13,8 +13,10 @@ import {
 } from '@nestjs/common';
 import {
   type CreateCommentInput,
+  type SetCommentLikeInput,
   type SetReactionInput,
   createCommentSchema,
+  setCommentLikeSchema,
   setReactionSchema,
 } from '@crevo/shared';
 import { AuthGuard, OptionalAuthGuard } from '../auth/auth.guard.js';
@@ -59,6 +61,29 @@ export class EngagementController {
     @Body(new ZodPipe(createCommentSchema)) body: CreateCommentInput,
   ) {
     return this.engagement.create(viewer, id, body);
+  }
+
+  /** Ответы в ветке комментария. */
+  @Get('comments/:id/replies')
+  @UseGuards(OptionalAuthGuard)
+  replies(
+    @CurrentViewer() viewer: Viewer | null,
+    @Param('id') id: string,
+    @Query('cursor') cursor?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.engagement.replies(viewer, id, cursor, limit);
+  }
+
+  /** Лайк комментария: { liked: true | false }. */
+  @Put('comments/:id/like')
+  @UseGuards(AuthGuard)
+  like(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id') id: string,
+    @Body(new ZodPipe(setCommentLikeSchema)) body: SetCommentLikeInput,
+  ) {
+    return this.engagement.setLike(viewer, id, body.liked);
   }
 
   @Delete('comments/:id')

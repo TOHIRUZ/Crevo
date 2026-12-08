@@ -7,6 +7,8 @@ import {
   type PostView,
   type UpdatePostInput,
   validatePostTierRule,
+  priceRule,
+  priceRuleError,
 } from '@crevo/shared';
 import { badRequest, notFound } from '../common/errors.js';
 import {
@@ -18,11 +20,13 @@ import {
 import { requireCreator } from '../creators/creators.service.js';
 import type { Media, Prisma } from '../generated/prisma/client.js';
 import { MediaService } from '../media/media.service.js';
+import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 export const postInclude = {
   minTier: { select: { id: true, title: true, level: true } },
   media: { orderBy: { position: 'asc' } },
+  cover: true,
 } as const;
 
 type PostRow = {
@@ -36,6 +40,9 @@ type PostRow = {
   visibility: 'public' | 'subscribers' | 'tier';
   minTier: { id: string; title: string; level: number } | null;
   publishedAt: Date;
+  priceTiyin?: number | null;
+  /** Обложка: тот же тип файла, что и в media. */
+  cover?: unknown;
 };
 
 /**
@@ -53,7 +60,11 @@ export async function toPostView<P extends PostRow>(
 ): Promise<PostView> {
   const access = canViewPost(
     viewer,
-    { ...post, minTierLevel: post.minTier?.level },
+    {
+      ...post,
+      minTierLevel: post.minTier?.level,
+      purchased: stats.purchased,
+    },
     sub,
     now,
   );
@@ -65,6 +76,7 @@ export async function toPostView<P extends PostRow>(
     visibility: post.visibility,
     minTier: post.minTier,
     publishedAt: post.publishedAt.toISOString(),
+    priceTiyin: post.priceTiyin ?? null,
     locked: !access.allowed,
     accessReason: access.reason,
     draft: post.draft,
@@ -76,6 +88,10 @@ export async function toPostView<P extends PostRow>(
     },
     videoDurationSec:
       post.media.find((m) => m.kind === 'video')?.durationSec ?? null,
+    // Обложку автор выкладывает для всех: подписываем ссылку и без доступа к посту.
+    cover: post.cover
+      ? ((await signMedia([post.cover] as P['media']))[0] ?? null)
+      : null,
     stats,
   };
 }
@@ -88,6 +104,7 @@ const EMPTY_STATS: PostStats = {
   views: 0,
   myProgress: null,
   inWatchLater: false,
+  purchased: false,
 };
 
 /**
@@ -103,8 +120,8 @@ export async function loadPostStats(
     postIds.map((id) => [id, { ...EMPTY_STATS }]),
   );
   if (postIds.length === 0) return result;
-  const [reactions, comments, mine, views, progress, later] = await Promise.all(
-    [
+  const [reactions, comments, mine, views, progress, later, bought] =
+    await Promise.all([
       db.postReaction.groupBy({
         by: ['postId', 'value'],
         where: { postId: { in: postIds } },
@@ -143,8 +160,13 @@ export async function loadPostStats(
             select: { postId: true },
           })
         : [],
-    ],
-  );
+      viewer
+        ? db.postPurchase.findMany({
+            where: { postId: { in: postIds }, userId: viewer.userId },
+            select: { postId: true },
+          })
+        : [],
+    ]);
   for (const r of reactions) {
     const s = result.get(r.postId)!;
     if (r.value === 'like') s.likes = r._count._all;
@@ -155,6 +177,7 @@ export async function loadPostStats(
   for (const v of views) result.get(v.postId)!.views = v._count._all;
   for (const { postId, ...p } of progress) result.get(postId)!.myProgress = p;
   for (const l of later) result.get(l.postId)!.inWatchLater = true;
+  for (const b of bought) result.get(b.postId)!.purchased = true;
   return result;
 }
 
@@ -171,6 +194,8 @@ export class PostsService {
   constructor(
     @Inject(PrismaService) private readonly db: PrismaService,
     @Inject(MediaService) private readonly media: MediaService,
+    @Inject(NotificationsService)
+    private readonly notifications: NotificationsService,
   ) {}
 
   private signMedia = (items: Media[]) =>
@@ -196,14 +221,18 @@ export class PostsService {
   async create(viewer: Viewer, input: CreatePostInput) {
     const creatorId = requireCreator(viewer);
     await this.assertOwnTier(creatorId, input.minTierId);
-    const { mediaIds, ...data } = input;
+    const { mediaIds, coverMediaId, ...data } = input;
     const post = await this.db.$transaction(async (tx) => {
       const created = await tx.post.create({
         data: { ...data, minTierId: data.minTierId ?? null, creatorId },
       });
       await this.media.attach(tx, creatorId, created.id, mediaIds);
+      if (coverMediaId)
+        await this.media.setCover(tx, creatorId, created.id, coverMediaId);
       return created;
     });
+    // Уже опубликован (не черновик и не отложен): уведомляем подписчиков. Отложенные разошлёт таймер.
+    this.notifications.dispatchSoon(post.id);
     return this.ownerView(post.id, viewer);
   }
 
@@ -215,6 +244,14 @@ export class PostsService {
       minTierId: post.minTierId,
       ...input,
     };
+    if (
+      !priceRule({
+        visibility: merged.visibility,
+        priceTiyin:
+          input.priceTiyin === undefined ? post.priceTiyin : input.priceTiyin,
+      })
+    )
+      throw badRequest('validation_error', priceRuleError.message);
     if (!validatePostTierRule(merged)) {
       throw badRequest(
         'validation_error',
@@ -222,25 +259,46 @@ export class PostsService {
       );
     }
     await this.assertOwnTier(post.creatorId, merged.minTierId);
-    const { mediaIds, ...data } = input;
+    const { mediaIds, coverMediaId, ...data } = input;
     const dropped = await this.db.$transaction(async (tx) => {
       await tx.post.update({
         where: { id: post.id },
         data: { ...data, minTierId: merged.minTierId ?? null },
       });
-      return mediaIds
-        ? this.media.attach(tx, post.creatorId, post.id, mediaIds)
+      const media = mediaIds
+        ? await this.media.attach(tx, post.creatorId, post.id, mediaIds)
         : [];
+      const cover =
+        coverMediaId === undefined
+          ? []
+          : await this.media.setCover(
+              tx,
+              post.creatorId,
+              post.id,
+              coverMediaId,
+            );
+      return [...media, ...cover];
     });
     await this.media.purge(dropped);
+    // Черновик стал публикацией: уведомляем (повторно пост не разошлётся, см. Post.notifiedAt).
+    this.notifications.dispatchSoon(post.id);
     return this.ownerView(post.id, viewer);
   }
 
   async remove(viewer: Viewer, postId: string) {
     const post = await this.ownPost(viewer, postId);
     const media = await this.db.$transaction(async (tx) => {
-      const items = await tx.media.findMany({ where: { postId: post.id } });
-      await tx.media.deleteMany({ where: { postId: post.id } });
+      const items = await tx.media.findMany({
+        where: {
+          OR: [
+            { postId: post.id },
+            ...(post.coverMediaId ? [{ id: post.coverMediaId }] : []),
+          ],
+        },
+      });
+      await tx.media.deleteMany({
+        where: { id: { in: items.map((m) => m.id) } },
+      });
       await tx.post.delete({ where: { id: post.id } });
       return items;
     });
@@ -541,6 +599,16 @@ export class PostsService {
           })
         : [];
     return { items: await this.renderMany(viewer, [...same, ...others], now) };
+  }
+
+  /** Какие из постов зритель купил отдельно. */
+  async purchasedIds(viewer: Viewer | null, postIds: string[]) {
+    if (!viewer || postIds.length === 0) return new Set<string>();
+    const rows = await this.db.postPurchase.findMany({
+      where: { userId: viewer.userId, postId: { in: postIds } },
+      select: { postId: true },
+    });
+    return new Set(rows.map((r) => r.postId));
   }
 
   async viewerSubscription(

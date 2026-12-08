@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -27,7 +28,7 @@ export function VideoCard({ post, layout = 'card', onRemove }: Props) {
     <Pressable
       onPress={onRemove}
       hitSlop={10}
-      accessibilityLabel="Убрать из списка"
+      accessibilityLabel={t('Убрать из списка')}
       style={styles.iconBtn}
     >
       <Ionicons name="close" size={20} color={c.muted} />
@@ -37,7 +38,7 @@ export function VideoCard({ post, layout = 'card', onRemove }: Props) {
       onPress={() => void later.toggle()}
       hitSlop={10}
       accessibilityLabel={
-        later.saved ? 'Убрать из «Смотреть позже»' : 'Смотреть позже'
+        later.saved ? t('Убрать из «Смотреть позже»') : t('Смотреть позже')
       }
       style={styles.iconBtn}
     >
@@ -53,8 +54,8 @@ export function VideoCard({ post, layout = 'card', onRemove }: Props) {
     <Text style={[styles.lockChip, { color: c.brand }]}>
       🔒{' '}
       {post.accessReason === 'higher_tier_required'
-        ? `Тариф «${post.minTier?.title}»`
-        : 'Для подписчиков'}
+        ? t('Тариф «{0}»', post.minTier?.title)
+        : t('Для подписчиков')}
     </Text>
   ) : null;
 

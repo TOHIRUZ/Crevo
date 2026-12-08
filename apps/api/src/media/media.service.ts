@@ -45,6 +45,10 @@ export interface MuxEvent {
     playback_ids?: { id: string; policy: string }[];
     tracks?: { type: string; max_width?: number; max_height?: number }[];
     errors?: { type?: string; messages?: string[] };
+    /** У событий video.asset.static_rendition.*: разрешение копии, например "720p". */
+    resolution?: string;
+    name?: string;
+    status?: string;
   };
 }
 
@@ -183,6 +187,12 @@ export class MediaService {
         throw badRequest('invalid_media', `Файл ${id} не загрузился`);
       }
     }
+    // Обложка не может одновременно быть вложением.
+    if (
+      mediaIds.length &&
+      (await tx.post.count({ where: { coverMediaId: { in: mediaIds } } }))
+    )
+      throw badRequest('invalid_media', 'Обложку нельзя добавить во вложения');
     const dropped = await tx.media.findMany({
       where: { postId, id: { notIn: mediaIds } },
     });
@@ -197,6 +207,49 @@ export class MediaService {
       ),
     );
     return dropped;
+  }
+
+  /**
+   * Ставит или убирает обложку поста. Обложка: загруженная автором картинка, не вложение поста.
+   * Возвращает прежнюю обложку, если она заменена: её файл удаляем после коммита.
+   */
+  async setCover(
+    tx: Db,
+    creatorId: string,
+    postId: string,
+    mediaId: string | null,
+  ): Promise<Media[]> {
+    const post = await tx.post.findUniqueOrThrow({
+      where: { id: postId },
+      select: { coverMediaId: true },
+    });
+    if (post.coverMediaId === mediaId) return [];
+    if (mediaId) {
+      const m = await tx.media.findUnique({
+        where: { id: mediaId },
+        include: { coverOf: { select: { id: true } } },
+      });
+      if (
+        !m ||
+        m.creatorId !== creatorId ||
+        m.postId ||
+        (m.coverOf && m.coverOf.id !== postId)
+      )
+        throw badRequest('invalid_media', `Файл ${mediaId} недоступен`);
+      if (m.kind !== 'image')
+        throw badRequest('invalid_media', 'Обложка должна быть картинкой');
+      if (m.status === 'errored')
+        throw badRequest('invalid_media', `Файл ${mediaId} не загрузился`);
+    }
+    await tx.post.update({
+      where: { id: postId },
+      data: { coverMediaId: mediaId },
+    });
+    if (!post.coverMediaId) return [];
+    const old = await tx.media.findUnique({ where: { id: post.coverMediaId } });
+    if (!old) return [];
+    await tx.media.delete({ where: { id: old.id } });
+    return [old];
   }
 
   /** Удаляет файлы во внешних сервисах. Ошибки только логируем: запись в БД уже удалена. */
@@ -251,6 +304,37 @@ export class MediaService {
     return base;
   }
 
+  /**
+   * Ссылка на файл видео для скачивания в приложение. null: Mux ещё готовит MP4-копию
+   * (для старых видео копию заказываем здесь же), клиент попросит позже.
+   */
+  async downloadLink(m: Media, ttlSec: number, now = new Date()) {
+    if (m.kind !== 'video' || m.status !== 'ready') return null;
+    const expiresAt = new Date(now.getTime() + ttlSec * 1000);
+    if (m.muxPlaybackId && this.mux) {
+      if (!m.muxDownloadRendition) {
+        if (m.muxAssetId)
+          await this.mux.requestDownloadRenditions(m.muxAssetId);
+        return null;
+      }
+      return {
+        url: this.mux.downloadUrl(
+          m.muxPlaybackId,
+          m.muxDownloadRendition,
+          expiresAt,
+        ),
+        expiresAt,
+      };
+    }
+    if (m.storageKey) {
+      return {
+        url: await this.storage.presignGet(m.storageKey, ttlSec),
+        expiresAt,
+      };
+    }
+    return null;
+  }
+
   async handleMuxEvent(event: MuxEvent) {
     const d = event.data;
     switch (event.type) {
@@ -284,6 +368,20 @@ export class MediaService {
         });
         // Файл удалили, пока Mux его обрабатывал: удаляем и сам ассет.
         if (!res.count && this.mux) await this.mux.deleteAsset(d.id);
+        return;
+      }
+      case 'video.asset.static_rendition.ready': {
+        const resolution =
+          d.resolution ?? d.name?.replace(/\.mp4$/, '') ?? null;
+        if (!resolution || !d.asset_id) return;
+        // 720p лучше 480p: 480p записываем, только если 720p ещё нет.
+        await this.db.media.updateMany({
+          where: {
+            muxAssetId: d.asset_id,
+            ...(resolution === '720p' ? {} : { muxDownloadRendition: null }),
+          },
+          data: { muxDownloadRendition: resolution },
+        });
         return;
       }
       case 'video.asset.errored':

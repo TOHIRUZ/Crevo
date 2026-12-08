@@ -1,7 +1,16 @@
+import { t } from '../../lib/i18n';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import {
+  FlatList,
+  Pressable,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import type { PostView } from '@crevo/shared';
 import { Avatar } from '../../components/Avatar';
 import { VideoCard } from '../../components/VideoCard';
@@ -44,14 +53,17 @@ export default function CreatorScreen() {
   if (error instanceof ApiRequestError && error.status === 404) {
     return (
       <Message
-        title="Автор не найден"
-        text={`Страницы @${handle} нет или она удалена.`}
+        title={t('Автор не найден')}
+        text={t('Страницы @{0} нет или она удалена.', handle)}
       />
     );
   }
   if (error)
     return (
-      <Message title="Не удалось открыть страницу" text={errorText(error)} />
+      <Message
+        title={t('Не удалось открыть страницу')}
+        text={errorText(error)}
+      />
     );
   if (!creator) return <Loading />;
 
@@ -129,9 +141,9 @@ export default function CreatorScreen() {
                   @{creator.handle} · {creator.subscriberCount}{' '}
                   {plural(
                     creator.subscriberCount,
-                    'подписчик',
-                    'подписчика',
-                    'подписчиков',
+                    t('подписчик'),
+                    t('подписчика'),
+                    t('подписчиков'),
                   )}
                 </Text>
                 {creator.bio ? (
@@ -140,12 +152,30 @@ export default function CreatorScreen() {
                   </Text>
                 ) : null}
                 {creator.viewer?.isOwner ? (
-                  <Pill text="Это ваша страница" />
+                  <Pill text={t('Это ваша страница')} />
                 ) : sub && isEntitled(sub) ? (
-                  <Pill
-                    text={`Вы подписаны · «${sub.tier.title}»`}
-                    sub={subscriptionStatusText(sub)}
-                  />
+                  <View style={styles.subRow}>
+                    <Pill
+                      text={t('Вы подписаны · «{0}»', sub.tier.title)}
+                      sub={subscriptionStatusText(sub)}
+                    />
+                    <Bell
+                      on={sub.notify}
+                      onToggle={(notify) => {
+                        setCreator({
+                          ...creator,
+                          viewer: creator.viewer && {
+                            ...creator.viewer,
+                            subscription: { ...sub, notify },
+                          },
+                        });
+                        api(`/me/notifications/creators/${creator.id}`, {
+                          method: 'PUT',
+                          body: { enabled: notify },
+                        }).catch(setError);
+                      }}
+                    />
+                  </View>
                 ) : null}
               </View>
             </View>
@@ -157,13 +187,46 @@ export default function CreatorScreen() {
             <Loading />
           ) : (
             <Message
-              title="Постов пока нет"
-              text="Автор ещё ничего не опубликовал."
+              title={t('Постов пока нет')}
+              text={t('Автор ещё ничего не опубликовал.')}
             />
           )
         }
       />
     </>
+  );
+}
+
+/** Колокольчик: пуши о новых постах этого автора. */
+function Bell({
+  on,
+  onToggle,
+}: {
+  on: boolean;
+  onToggle: (on: boolean) => void;
+}) {
+  const c = useColors();
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={t('Уведомления о новых постах')}
+      onPress={() => onToggle(!on)}
+      hitSlop={8}
+      style={[
+        styles.bell,
+        {
+          borderColor: on ? c.brand : c.lineStrong,
+          backgroundColor: on ? c.brand : 'transparent',
+        },
+      ]}
+    >
+      <Ionicons
+        name={on ? 'notifications' : 'notifications-off-outline'}
+        size={20}
+        color={on ? c.onBrand : c.muted}
+      />
+    </Pressable>
   );
 }
 
@@ -194,6 +257,16 @@ const styles = StyleSheet.create({
     paddingBottom: 18,
     gap: 4,
     marginTop: -46,
+  },
+  subRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  bell: {
+    width: 42,
+    height: 42,
+    marginTop: 10,
+    borderRadius: 21,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   avatarRing: { borderWidth: 4, borderRadius: 50 },
   name: { fontSize: 22, fontWeight: '700', marginTop: 6 },

@@ -56,10 +56,13 @@ export class WatchService {
     const positionSec = durationSec
       ? Math.min(input.positionSec, durationSec)
       : input.positionSec;
+    const completed = isCompleted(positionSec, durationSec);
     const data = {
       positionSec,
       durationSec,
-      completed: isCompleted(positionSec, durationSec),
+      completed,
+      // Досмотр засчитываем один раз: пересмотр с начала дату не сдвигает.
+      completedAt: prev?.completedAt ?? (completed ? new Date() : null),
     };
     const row = await this.db.watchProgress.upsert({
       where: key,

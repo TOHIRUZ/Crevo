@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -38,12 +39,12 @@ export default function LibraryListScreen() {
 
   function clearHistory() {
     Alert.alert(
-      'Очистить историю?',
-      'Список просмотренного удалится на всех устройствах.',
+      t('Очистить историю?'),
+      t('Список просмотренного удалится на всех устройствах.'),
       [
-        { text: 'Отмена', style: 'cancel' },
+        { text: t('Отмена'), style: 'cancel' },
         {
-          text: 'Очистить',
+          text: t('Очистить'),
           style: 'destructive',
           onPress: () => {
             void api('/me/history', { method: 'DELETE' })
@@ -62,13 +63,13 @@ export default function LibraryListScreen() {
     <>
       <Stack.Screen
         options={{
-          title: shelf.title,
+          title: t(shelf.title),
           headerRight:
             shelf.key === 'history' && items.length
               ? () => (
                   <Pressable onPress={clearHistory} hitSlop={10}>
                     <Text style={{ color: c.brand, fontWeight: '700' }}>
-                      Очистить
+                      {t('Очистить')}
                     </Text>
                   </Pressable>
                 )
@@ -107,7 +108,7 @@ export default function LibraryListScreen() {
         ListEmptyComponent={
           list.error ? undefined : (
             <View style={{ paddingTop: 60 }}>
-              <Message title="Пока пусто" text={shelf.empty} />
+              <Message title={t('Пока пусто')} text={t(shelf.empty)} />
             </View>
           )
         }

@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -21,8 +22,8 @@ export function PostMedia({ media }: { media: MediaView[] }) {
           >
             <Text style={{ color: c.muted }}>
               {m.status === 'errored'
-                ? 'Файл не удалось обработать'
-                : 'Видео обрабатывается, загляните чуть позже'}
+                ? t('Файл не удалось обработать')
+                : t('Видео обрабатывается, загляните чуть позже')}
             </Text>
           </View>
         ) : m.kind === 'video' ? (
@@ -30,7 +31,7 @@ export function PostMedia({ media }: { media: MediaView[] }) {
         ) : (
           <Pressable
             key={m.id}
-            accessibilityLabel="Открыть фото"
+            accessibilityLabel={t('Открыть фото')}
             onPress={() =>
               m.url &&
               router.push({ pathname: '/photo', params: { url: m.url } })

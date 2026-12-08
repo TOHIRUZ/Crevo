@@ -237,6 +237,61 @@ describe('посты с медиа', () => {
     expect(await db.media.count()).toBe(0);
   });
 
+  it('обложка видна всем у закрытого поста, заменяется и удаляется с постом', async () => {
+    const token = await creator();
+    const photo = await uploadImage(token);
+    const cover = await uploadImage(token);
+    const created = await call('post', '/posts', token, {
+      title: 'Закрытое видео',
+      body: 'Текст',
+      mediaIds: [photo.id],
+      coverMediaId: cover.id,
+    });
+    expect(created.status).toBe(201);
+    const id = created.body.id as string;
+    expect(created.body.cover.id).toBe(cover.id);
+
+    const guest = postViewSchema.parse(
+      (await call('get', `/posts/${id}`)).body,
+    );
+    expect(guest.locked).toBe(true);
+    expect(guest.media).toEqual([]);
+    expect(guest.cover?.id).toBe(cover.id);
+    expect(guest.cover?.url).toBeTruthy();
+    // Обложка не считается вложением.
+    expect(guest.mediaCount).toEqual({ image: 1, video: 0 });
+
+    // Обложку нельзя сделать вложением, а вложение обложкой.
+    expect(
+      (await call('patch', `/posts/${id}`, token, { mediaIds: [cover.id] }))
+        .status,
+    ).toBe(400);
+    expect(
+      (await call('patch', `/posts/${id}`, token, { coverMediaId: photo.id }))
+        .status,
+    ).toBe(400);
+
+    // Замена: старая обложка удаляется.
+    const next = await uploadImage(token);
+    const upd = await call('patch', `/posts/${id}`, token, {
+      coverMediaId: next.id,
+    });
+    expect(upd.body.cover.id).toBe(next.id);
+    expect(await db.media.findUnique({ where: { id: cover.id } })).toBeNull();
+
+    // Чужую картинку обложкой не поставить.
+    const other = await creator('other@example.com', 'other');
+    const foreign = await uploadImage(other);
+    expect(
+      (await call('patch', `/posts/${id}`, token, { coverMediaId: foreign.id }))
+        .status,
+    ).toBe(400);
+
+    // Пост удалён: обложка тоже.
+    expect((await call('delete', `/posts/${id}`, token)).status).toBe(204);
+    expect(await db.media.findUnique({ where: { id: next.id } })).toBeNull();
+  });
+
   it('нельзя прикрепить чужой файл или файл из другого поста', async () => {
     const anna = await creator();
     const bob = await creator('bob@example.com', 'bob');
@@ -453,5 +508,167 @@ describe('видео через Mux', () => {
     );
     expect(done.body).toMatchObject({ status: 'ready', streamUrl: null });
     expect(done.body.url).toContain('.mp4');
+  });
+});
+
+describe('скачивание видео в приложение', () => {
+  function signedHook(body: object) {
+    const raw = JSON.stringify(body);
+    const t = Math.floor(Date.now() / 1000);
+    const v1 = createHmac('sha256', WEBHOOK_SECRET)
+      .update(`${t}.${raw}`)
+      .digest('hex');
+    return request(muxApp.getHttpServer())
+      .post('/webhooks/mux')
+      .set('Content-Type', 'application/json')
+      .set('mux-signature', `t=${t},v1=${v1}`)
+      .send(raw);
+  }
+
+  async function viewer(email: string) {
+    const reg = await call('post', '/auth/register', undefined, {
+      email,
+      password: 'password123',
+      displayName: email,
+    });
+    return reg.body.token as string;
+  }
+
+  it('файл без Mux: открытый пост качается, закрытый нет, проверка срока', async () => {
+    const token = await creator();
+    const ticket = await call('post', '/media/uploads', token, {
+      kind: 'video',
+      contentType: 'video/mp4',
+      sizeBytes: 5,
+    });
+    await request(app.getHttpServer())
+      .put(pathOf(ticket.body.upload.url))
+      .set('Content-Type', 'video/mp4')
+      .send(Buffer.from('video'));
+    await call('post', `/media/${ticket.body.media.id}/complete`, token);
+    const open = await call('post', '/posts', token, {
+      title: 'Открытое видео',
+      body: '.',
+      visibility: 'public',
+      mediaIds: [ticket.body.media.id],
+    });
+    const locked = await call('post', '/posts', token, {
+      title: 'Закрытый текст',
+      body: '.',
+    });
+    const fan = await viewer('fan@example.com');
+
+    const dl = await call('post', `/posts/${open.body.id}/download`, fan);
+    expect(dl.status).toBe(200);
+    expect(dl.body.items).toHaveLength(1);
+    const file = await request(app.getHttpServer()).get(
+      pathOf(dl.body.items[0].url),
+    );
+    expect(file.body.toString()).toBe('video');
+    const days =
+      (new Date(dl.body.offlineUntil).getTime() - Date.now()) / 86_400_000;
+    expect(Math.round(days)).toBe(30);
+
+    expect(
+      (await call('post', `/posts/${locked.body.id}/download`, fan)).body.error,
+    ).toBe('post_locked');
+    expect((await call('post', `/posts/${open.body.id}/download`)).status).toBe(
+      401,
+    );
+
+    const check = await call('post', '/me/downloads/check', fan, {
+      postIds: [open.body.id, locked.body.id, 'gone'],
+    });
+    expect(check.body.items).toEqual([
+      { postId: open.body.id, allowed: true, offlineUntil: expect.any(String) },
+      { postId: locked.body.id, allowed: false, offlineUntil: null },
+      { postId: 'gone', allowed: false, offlineUntil: null },
+    ]);
+  });
+
+  it('Mux: MP4-копия заказывается при загрузке, ссылка подписана; пока копии нет, 409', async () => {
+    const token = await creator();
+    const ticket = await call(
+      'post',
+      '/media/uploads',
+      token,
+      { kind: 'video', contentType: 'video/mp4', sizeBytes: 1000 },
+      muxApp,
+    );
+    expect(muxCalls[0].body).toMatchObject({
+      new_asset_settings: {
+        static_renditions: [{ resolution: '720p' }, { resolution: '480p' }],
+      },
+    });
+    const mediaId: string = ticket.body.media.id;
+    await signedHook({
+      type: 'video.asset.ready',
+      data: {
+        id: 'asset_9',
+        passthrough: mediaId,
+        playback_ids: [{ id: 'pb9', policy: 'signed' }],
+      },
+    });
+    const post = await call(
+      'post',
+      '/posts',
+      token,
+      { title: 'Видео', body: '.', visibility: 'public', mediaIds: [mediaId] },
+      muxApp,
+    );
+    const fan = await viewer('fan@example.com');
+    const early = await call(
+      'post',
+      `/posts/${post.body.id}/download`,
+      fan,
+      undefined,
+      muxApp,
+    );
+    expect(early.status).toBe(409);
+    expect(early.body.error).toBe('download_preparing');
+    // Для видео без копии заказываем её.
+    expect(muxCalls.at(-1)?.url).toBe(
+      'https://api.mux.com/video/v1/assets/asset_9/static-renditions',
+    );
+
+    await signedHook({
+      type: 'video.asset.static_rendition.ready',
+      data: {
+        id: 'r1',
+        asset_id: 'asset_9',
+        resolution: '480p',
+        status: 'ready',
+      },
+    });
+    await signedHook({
+      type: 'video.asset.static_rendition.ready',
+      data: {
+        id: 'r2',
+        asset_id: 'asset_9',
+        resolution: '720p',
+        status: 'ready',
+      },
+    });
+    // 480p после 720p не понижает качество.
+    await signedHook({
+      type: 'video.asset.static_rendition.ready',
+      data: {
+        id: 'r1',
+        asset_id: 'asset_9',
+        resolution: '480p',
+        status: 'ready',
+      },
+    });
+    const dl = await call(
+      'post',
+      `/posts/${post.body.id}/download`,
+      fan,
+      undefined,
+      muxApp,
+    );
+    expect(dl.status).toBe(200);
+    expect(dl.body.items[0].url).toMatch(
+      /^https:\/\/stream\.mux\.com\/pb9\/720p\.mp4\?token=/,
+    );
   });
 });

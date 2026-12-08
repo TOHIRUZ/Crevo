@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -21,11 +22,11 @@ export default function Signup() {
   const [busy, setBusy] = useState(false);
 
   async function submit() {
-    if (!name.trim()) return setError('Введите имя.');
+    if (!name.trim()) return setError(t('Введите имя.'));
     if (!/^\S+@\S+\.\S+$/.test(email.trim()))
-      return setError('Введите корректный email.');
+      return setError(t('Введите корректный email.'));
     if (password.length < 8)
-      return setError('Пароль должен быть не короче 8 символов.');
+      return setError(t('Пароль должен быть не короче 8 символов.'));
     setBusy(true);
     setError(null);
     try {
@@ -46,10 +47,10 @@ export default function Signup() {
         keyboardShouldPersistTaps="handled"
       >
         <Text style={{ color: c.muted, fontSize: 15, lineHeight: 21 }}>
-          Один аккаунт для приложения и сайта crevo.uz.
+          {t('Один аккаунт для приложения и сайта crevo.uz.')}
         </Text>
         <Field
-          label="Имя"
+          label={t('Имя')}
           value={name}
           onChangeText={setName}
           autoComplete="name"
@@ -65,7 +66,7 @@ export default function Signup() {
           textContentType="emailAddress"
         />
         <Field
-          label="Пароль, от 8 символов"
+          label={t('Пароль, от 8 символов')}
           value={password}
           onChangeText={setPassword}
           secureTextEntry
@@ -74,7 +75,7 @@ export default function Signup() {
           onSubmitEditing={submit}
         />
         {error ? <ErrorBox text={error} /> : null}
-        <Button title="Создать аккаунт" onPress={submit} loading={busy} />
+        <Button title={t('Создать аккаунт')} onPress={submit} loading={busy} />
       </ScrollView>
     </KeyboardAvoidingView>
   );

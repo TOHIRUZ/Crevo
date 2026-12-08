@@ -43,42 +43,49 @@ enum PaymentProvider {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
+  id           String    @id @default(cuid())
+  email        String    @unique
   passwordHash String
   displayName  String
-  role         Role     @default(subscriber)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  role         Role      @default(subscriber)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
   /// Аккаунт удалён по просьбе пользователя: личные данные стёрты, вход невозможен.
   /// Строку не удаляем: на неё ссылаются платежи, которые нужно хранить для учёта.
   deletedAt    DateTime?
 
-  creatorProfile CreatorProfile?
-  subscriptions  Subscription[]
-  paymentMethods PaymentMethod[]
-  payments       Payment[]
+  creatorProfile   CreatorProfile?
+  subscriptions    Subscription[]
+  promoRedemptions PromoRedemption[]
+  postPurchases    PostPurchase[]
+  paymentMethods   PaymentMethod[]
+  payments         Payment[]
   /// Заявки на выплату, которые этот админ рассмотрел.
-  reviewedPayouts Payout[] @relation("PayoutReviewer")
-  tvLogins        TvLogin[]
-  reactions       PostReaction[]
-  comments        Comment[]
-  watchProgress   WatchProgress[]
-  watchLater      WatchLater[]
+  reviewedPayouts  Payout[]          @relation("PayoutReviewer")
+  tvLogins         TvLogin[]
+  reactions        PostReaction[]
+  comments         Comment[]
+  commentLikes     CommentLike[]
+  watchProgress    WatchProgress[]
+  watchLater       WatchLater[]
+  pushDevices      PushDevice[]
+
+  /// Пуш-уведомления о новых постах в приложении (общий выключатель).
+  notifyPush Boolean @default(true)
 }
 
 model CreatorProfile {
-  id          String   @id @default(cuid())
-  userId      String   @unique
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          String    @id @default(cuid())
+  userId      String    @unique
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// Публичный адрес страницы: crevo.uz/@handle
-  handle      String   @unique
+  handle      String    @unique
   displayName String
-  bio         String   @default("")
+  bio         String    @default("")
   avatarUrl   String?
   coverUrl    String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
   /// Автор удалил аккаунт: страница и посты удалены, журнал доходов и выплат остаётся.
   deletedAt   DateTime?
 
@@ -90,6 +97,8 @@ model CreatorProfile {
   ledger        LedgerEntry[]
   payoutCards   PayoutCard[]
   payouts       Payout[]
+  subEvents     SubscriptionEvent[]
+  promoCodes    PromoCode[]
 }
 
 /// Ежемесячный тариф автора. level задаёт иерархию: подписка уровня N открывает посты уровней <= N.
@@ -105,9 +114,12 @@ model Tier {
   level             Int
   /// Тарифы не удаляем (на них ссылаются подписки и посты), а архивируем.
   isArchived        Boolean        @default(false)
+  /// Пробный период для новых подписчиков, дней (0 = без пробного). Карта нужна сразу, списание после.
+  trialDays         Int            @default(0)
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 
+  promoCodes    PromoCode[]
   subscriptions Subscription[]
   posts         Post[]
   payments      Payment[]
@@ -129,6 +141,8 @@ model Subscription {
   currentPeriodEnd   DateTime
   /// Отменено, но доступ сохраняется до currentPeriodEnd.
   cancelAtPeriodEnd  Boolean            @default(false)
+  /// Присылать уведомления о новых постах этого автора (колокольчик у подписки).
+  notify             Boolean            @default(true)
   /// Через кого оплачена подписка; null для тестового провайдера.
   provider           PaymentProvider?
   /// Ссылка на подписку в магазине приложений (App Store, Google Play).
@@ -136,6 +150,12 @@ model Subscription {
   /// Карта для ежемесячного списания (Payme, Click).
   paymentMethodId    String?
   paymentMethod      PaymentMethod?     @relation(fields: [paymentMethodId], references: [id])
+  /// Пробный период: до этого момента доступ без оплаты, потом первое списание.
+  trialEndsAt        DateTime?
+  /// Промокод, по которому идёт скидка, и сколько ещё платежей со скидкой.
+  promoCodeId        String?
+  promoCode          PromoCode?         @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
+  promoPaymentsLeft  Int                @default(0)
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
@@ -146,29 +166,39 @@ model Subscription {
 }
 
 model Post {
-  id          String         @id @default(cuid())
-  creatorId   String
-  creator     CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
-  title       String
+  id           String         @id @default(cuid())
+  creatorId    String
+  creator      CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  title        String
   /// Превью видно всем, даже без доступа.
-  teaser      String         @default("")
-  body        String
+  teaser       String         @default("")
+  body         String
   /// Черновик видит только автор.
-  draft       Boolean        @default(false)
-  visibility  PostVisibility @default(subscribers)
-  minTierId   String?
-  minTier     Tier?          @relation(fields: [minTierId], references: [id])
-  publishedAt DateTime       @default(now())
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  draft        Boolean        @default(false)
+  visibility   PostVisibility @default(subscribers)
+  minTierId    String?
+  minTier      Tier?          @relation(fields: [minTierId], references: [id])
+  publishedAt  DateTime       @default(now())
+  /// Подписчикам разослали уведомление о посте (или решили не рассылать). Защита от повторной рассылки.
+  notifiedAt   DateTime?
+  /// Обложка: картинка, которую видят все, даже без доступа к посту. Не входит в media.
+  /// Цена разовой покупки поста в тийинах; null = не продаётся. Только для закрытых постов.
+  priceTiyin   Int?
+  coverMediaId String?        @unique
+  cover        Media?         @relation("PostCover", fields: [coverMediaId], references: [id], onDelete: SetNull)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
 
-  media         Media[]
+  media         Media[]         @relation("PostMedia")
   reactions     PostReaction[]
   comments      Comment[]
   watchProgress WatchProgress[]
   watchLater    WatchLater[]
+  purchases     PostPurchase[]
+  payments      Payment[]
 
   @@index([creatorId, publishedAt])
+  @@index([notifiedAt, publishedAt])
 }
 
 enum MediaKind {
@@ -187,28 +217,32 @@ enum MediaStatus {
 /// Фото (и видео в тестовом режиме без Mux) лежат в объектном хранилище по storageKey,
 /// видео в Mux: muxUploadId -> muxAssetId -> muxPlaybackId (подписанное воспроизведение).
 model Media {
-  id            String         @id @default(cuid())
-  creatorId     String
-  creator       CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
-  postId        String?
-  post          Post?          @relation(fields: [postId], references: [id], onDelete: SetNull)
+  id                   String         @id @default(cuid())
+  creatorId            String
+  creator              CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  postId               String?
+  post                 Post?          @relation("PostMedia", fields: [postId], references: [id], onDelete: SetNull)
+  /// Пост, у которого этот файл обложка.
+  coverOf              Post?          @relation("PostCover")
   /// Порядок в посте.
-  position      Int            @default(0)
-  kind          MediaKind
-  status        MediaStatus    @default(uploading)
-  contentType   String
-  sizeBytes     BigInt
-  fileName      String         @default("")
-  storageKey    String?
-  muxUploadId   String?        @unique
-  muxAssetId    String?        @unique
-  muxPlaybackId String?
-  width         Int?
-  height        Int?
-  durationSec   Float?
-  errorMessage  String?
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
+  position             Int            @default(0)
+  kind                 MediaKind
+  status               MediaStatus    @default(uploading)
+  contentType          String
+  sizeBytes            BigInt
+  fileName             String         @default("")
+  storageKey           String?
+  muxUploadId          String?        @unique
+  muxAssetId           String?        @unique
+  muxPlaybackId        String?
+  /// Готовая MP4-копия в Mux для скачивания в приложение: "720p" или "480p" (если исходник меньше 720p).
+  muxDownloadRendition String?
+  width                Int?
+  height               Int?
+  durationSec          Float?
+  errorMessage         String?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
 
   @@index([postId, position])
   @@index([creatorId, createdAt])
@@ -223,6 +257,8 @@ enum PaymentStatus {
 enum PaymentKind {
   initial // оформление подписки или смена тарифа
   renewal // ежемесячное продление
+  donation // разовая поддержка автора (только сайт)
+  post_purchase // покупка отдельного поста (только сайт)
 }
 
 /// Привязанная карта. Номер карты не храним: только токен провайдера и маску.
@@ -257,8 +293,14 @@ model Payment {
   subscriber        User             @relation(fields: [subscriberId], references: [id], onDelete: Cascade)
   creatorId         String
   creator           CreatorProfile   @relation(fields: [creatorId], references: [id], onDelete: Cascade)
-  tierId            String
-  tier              Tier             @relation(fields: [tierId], references: [id])
+  /// Тариф: для платежей за подписку; у доната и покупки поста null.
+  tierId            String?
+  tier              Tier?            @relation(fields: [tierId], references: [id])
+  /// Купленный пост (kind = post_purchase).
+  postId            String?
+  post              Post?            @relation(fields: [postId], references: [id], onDelete: SetNull)
+  /// Сообщение автору к донату.
+  message           String?
   /// Для первого платежа заполняется после успешной оплаты.
   subscriptionId    String?
   subscription      Subscription?    @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
@@ -268,6 +310,9 @@ model Payment {
   kind              PaymentKind
   status            PaymentStatus    @default(pending)
   amountTiyin       Int
+  /// Платёж со скидкой по промокоду.
+  promoCodeId       String?
+  promoCode         PromoCode?       @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
   /// Номер чека Payme (receipt _id) или payment_id в Click.
   providerPaymentId String?
   /// Код ошибки провайдера или наш (card_declined, no_payment_method...).
@@ -426,17 +471,36 @@ model PostReaction {
 }
 
 /// Комментарий к посту. Писать и читать может тот, кому открыт пост.
+/// Ответы одного уровня, как на YouTube: parentId всегда указывает на комментарий верхнего уровня.
 model Comment {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   postId    String
-  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  post      Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
   authorId  String
-  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author    User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parentId  String?
+  parent    Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   Comment[] @relation("CommentReplies")
   body      String
+  createdAt DateTime  @default(now())
+
+  likes CommentLike[]
+
+  @@index([postId, parentId, createdAt])
+  @@index([parentId, createdAt])
+  @@index([authorId])
+}
+
+/// Лайк комментария. Один на пару (комментарий, пользователь).
+model CommentLike {
+  commentId String
+  comment   Comment  @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
 
-  @@index([postId, createdAt])
-  @@index([authorId])
+  @@id([commentId, userId])
+  @@index([userId])
 }
 
 /**
@@ -445,24 +509,37 @@ model Comment {
  */
 model WatchProgress {
   userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   postId      String
-  post        Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
-  /** Секунда видео, на которой остановился зритель. У постов без видео 0. */
-  positionSec Float    @default(0)
-  /** Длина видео по данным плеера; null у постов без видео. */
+  post        Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  /**
+   * Секунда видео, на которой остановился зритель. У постов без видео 0.
+   */
+  positionSec Float     @default(0)
+  /**
+   * Длина видео по данным плеера; null у постов без видео.
+   */
   durationSec Float?
-  /** Досмотрел (до конца или почти): в «Продолжить просмотр» не попадает. */
-  completed   Boolean  @default(false)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  /**
+   * Досмотрел (до конца или почти): в «Продолжить просмотр» не попадает.
+   */
+  completed   Boolean   @default(false)
+  /**
+   * Когда впервые досмотрел: для аналитики автора.
+   */
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   @@id([userId, postId])
   @@index([userId, updatedAt])
   @@index([postId])
+  @@index([postId, createdAt])
 }
 
-/** Список «Смотреть позже». */
+/**
+ * Список «Смотреть позже».
+ */
 model WatchLater {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -471,5 +548,113 @@ model WatchLater {
   createdAt DateTime @default(now())
 
   @@id([userId, postId])
+  @@index([userId, createdAt])
+}
+
+// ---------- Пуш-уведомления ----------
+
+enum PushPlatform {
+  ios
+  android
+  web
+}
+
+/**
+ * Устройство с приложением Crevo: токен Expo Push для уведомлений. Один токен = одно устройство.
+ */
+model PushDevice {
+  id         String       @id @default(cuid())
+  userId     String
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// ExponentPushToken[...]
+  token      String       @unique
+  platform   PushPlatform
+  /// Язык приложения на устройстве: на нём приходят тексты пушей (ru, uz).
+  lang       String       @default("ru")
+  createdAt  DateTime     @default(now())
+  lastSeenAt DateTime     @default(now())
+
+  @@index([userId])
+}
+
+// ---------- Аналитика автора ----------
+
+enum SubscriptionEventKind {
+  started // подписчик пришёл (первая оплата или повторная подписка после окончания)
+  ended // подписка закончилась: доступа больше нет
+}
+
+/**
+ * История подписок по дням: новые и ушедшие подписчики. Записи не меняем.
+ */
+model SubscriptionEvent {
+  id           String                @id @default(cuid())
+  creatorId    String
+  creator      CreatorProfile        @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  subscriberId String
+  kind         SubscriptionEventKind
+  at           DateTime              @default(now())
+
+  @@index([creatorId, at])
+}
+
+// ---------- Промокоды ----------
+
+/**
+ * Промокод автора: скидка в процентах на несколько первых платежей. Код уникален у автора.
+ */
+model PromoCode {
+  id             String         @id @default(cuid())
+  creatorId      String
+  creator        CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  /// В верхнем регистре: VESNA20.
+  code           String
+  percentOff     Int
+  /// Сколько платежей подряд со скидкой (первый и следующие продления).
+  months         Int            @default(1)
+  /// Только для этого тарифа; null = любой тариф автора.
+  tierId         String?
+  tier           Tier?          @relation(fields: [tierId], references: [id])
+  maxRedemptions Int?
+  redeemedCount  Int            @default(0)
+  expiresAt      DateTime?
+  /// Автор отключил код: новые подписчики применить не могут, у старых скидка остаётся.
+  disabledAt     DateTime?
+  createdAt      DateTime       @default(now())
+
+  redemptions   PromoRedemption[]
+  subscriptions Subscription[]
+  payments      Payment[]
+
+  @@unique([creatorId, code])
+}
+
+/**
+ * Кто воспользовался промокодом: один раз на подписчика.
+ */
+model PromoRedemption {
+  promoCodeId  String
+  promoCode    PromoCode @relation(fields: [promoCodeId], references: [id], onDelete: Cascade)
+  subscriberId String
+  subscriber   User      @relation(fields: [subscriberId], references: [id], onDelete: Cascade)
+  createdAt    DateTime  @default(now())
+
+  @@id([promoCodeId, subscriberId])
+}
+
+// ---------- Покупка отдельных постов ----------
+
+/**
+ * Купленный пост: доступ навсегда, независимо от подписки.
+ */
+model PostPurchase {
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  paymentId String   @unique
+  createdAt DateTime @default(now())
+
+  @@id([postId, userId])
   @@index([userId, createdAt])
 }

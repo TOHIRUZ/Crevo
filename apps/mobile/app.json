@@ -39,7 +39,15 @@
         }
       ],
       "expo-image",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-notifications",
+        {
+          "color": "#7B3AED",
+          "defaultChannel": "new-posts"
+        }
+      ],
+      "expo-localization"
     ],
     "scheme": "crevo"
   }

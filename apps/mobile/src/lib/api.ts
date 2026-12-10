@@ -78,6 +78,7 @@ export class ApiRequestError extends Error {
 const errorTexts: Record<string, string> = {
   email_taken: 'Этот email уже зарегистрирован. Попробуйте войти.',
   invalid_credentials: 'Неверный email или пароль.',
+  account_blocked: 'Аккаунт заблокирован администрацией Crevo. Если это ошибка, напишите в поддержку.',
   unauthorized: 'Сессия истекла. Войдите снова.',
   invalid_password: 'Неверный пароль.',
   balance_not_paid_out:

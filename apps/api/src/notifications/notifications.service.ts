@@ -107,7 +107,12 @@ export class NotificationsService
   /** Опубликованные, но ещё не разосланные посты (в том числе отложенные, чьё время пришло). */
   async sendDue(now = new Date()) {
     const due = await this.db.post.findMany({
-      where: { notifiedAt: null, draft: false, publishedAt: { lte: now } },
+      where: {
+        notifiedAt: null,
+        draft: false,
+        hiddenAt: null,
+        publishedAt: { lte: now },
+      },
       select: { id: true },
       orderBy: { publishedAt: 'asc' },
       take: 50,
@@ -128,7 +133,13 @@ export class NotificationsService
       where: { id: postId },
       include: { creator: true },
     });
-    if (!post || post.draft || post.notifiedAt || post.publishedAt > now)
+    if (
+      !post ||
+      post.draft ||
+      post.hiddenAt ||
+      post.notifiedAt ||
+      post.publishedAt > now
+    )
       return null;
     // Забираем пост себе: параллельный вызов (таймер, второй экземпляр API) получит count 0.
     const claimed = await this.db.post.updateMany({

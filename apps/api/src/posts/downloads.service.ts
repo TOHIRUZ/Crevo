@@ -39,7 +39,7 @@ export class DownloadsService {
     if (
       !post ||
       post.creator.deletedAt ||
-      ((post.publishedAt > now || post.draft) && !isOwner)
+      ((post.publishedAt > now || post.draft || post.hiddenAt) && !isOwner)
     ) {
       throw notFound('Пост');
     }
@@ -119,7 +119,7 @@ export class DownloadsService {
         const hidden =
           !p ||
           p.creator.deletedAt ||
-          ((p.publishedAt > now || p.draft) &&
+          ((p.publishedAt > now || p.draft || p.hiddenAt) &&
             viewer.creatorProfileId !== p.creatorId);
         if (hidden) return { postId, allowed: false, offlineUntil: null };
         const sub = subs.get(p.creatorId) ?? null;

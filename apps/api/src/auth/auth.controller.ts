@@ -5,8 +5,10 @@ import {
   HttpCode,
   Inject,
   Post,
+  Req,
   UseGuards,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import {
   type LoginInput,
   type RegisterInput,
@@ -17,6 +19,7 @@ import {
   tvApproveSchema,
   tvPollSchema,
 } from '@crevo/shared';
+import { ActivityService } from '../activity/activity.service.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import type { Viewer } from '../domain/access.js';
 import { AuthGuard } from './auth.guard.js';
@@ -29,11 +32,15 @@ export class AuthController {
   constructor(
     @Inject(AuthService) private readonly auth: AuthService,
     @Inject(TvLoginService) private readonly tv: TvLoginService,
+    @Inject(ActivityService) private readonly activity: ActivityService,
   ) {}
 
   @Post('auth/register')
-  register(@Body(new ZodPipe(registerSchema)) body: RegisterInput) {
-    return this.auth.register(body);
+  register(
+    @Body(new ZodPipe(registerSchema)) body: RegisterInput,
+    @Req() req: Request,
+  ) {
+    return this.auth.register(body, this.activity.signupInfo(req));
   }
 
   @Post('auth/login')

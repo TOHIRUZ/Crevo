@@ -3,6 +3,7 @@ import { JwtService } from '@nestjs/jwt';
 import { HttpStatus } from '@nestjs/common';
 import type { LoginInput, RegisterInput } from '@crevo/shared';
 import { ApiError, conflict } from '../common/errors.js';
+import type { ClientPlatform } from '../activity/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { hashPassword, verifyPassword } from './password.js';
 
@@ -31,7 +32,14 @@ export class AuthService {
     @Inject(JwtService) private readonly jwt: JwtService,
   ) {}
 
-  async register(input: RegisterInput) {
+  async register(
+    input: RegisterInput,
+    signup: {
+      signupClient?: ClientPlatform;
+      signupCountry?: string | null;
+      signupRegion?: string | null;
+    } = {},
+  ) {
     const exists = await this.db.user.findUnique({
       where: { email: input.email },
     });
@@ -41,6 +49,7 @@ export class AuthService {
         email: input.email,
         displayName: input.displayName,
         passwordHash: await hashPassword(input.password),
+        ...signup,
       },
     });
     return {
@@ -56,6 +65,8 @@ export class AuthService {
     if (!user || !(await verifyPassword(input.password, user.passwordHash))) {
       throw new ApiError(HttpStatus.UNAUTHORIZED, 'invalid_credentials');
     }
+    if (user.blockedAt)
+      throw new ApiError(HttpStatus.FORBIDDEN, 'account_blocked');
     return {
       token: await this.jwt.signAsync({ sub: user.id }),
       user: publicUser(user),

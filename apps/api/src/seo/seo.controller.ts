@@ -18,7 +18,7 @@ export class SeoController {
     const now = new Date();
     const [creators, posts] = await Promise.all([
       this.db.creatorProfile.findMany({
-        where: { deletedAt: null },
+        where: { deletedAt: null, user: { blockedAt: null } },
         select: { handle: true, updatedAt: true },
         orderBy: { createdAt: 'desc' },
         take: MAX_URLS,
@@ -26,6 +26,7 @@ export class SeoController {
       this.db.post.findMany({
         where: {
           draft: false,
+          hiddenAt: null,
           publishedAt: { lte: now },
           creator: { deletedAt: null },
         },

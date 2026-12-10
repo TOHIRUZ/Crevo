@@ -1,5 +1,6 @@
 import { t } from './i18n';
 import type { MediaView, PostView } from '@crevo/shared';
+import { Platform } from 'react-native';
 import { API_URL } from './config';
 
 /** Клиент API Crevo. Те же адреса и ответы, что у сайта (apps/web/src/lib/api.ts). */
@@ -77,6 +78,7 @@ export class ApiRequestError extends Error {
 const errorTexts: Record<string, string> = {
   email_taken: 'Этот email уже зарегистрирован. Попробуйте войти.',
   invalid_credentials: 'Неверный email или пароль.',
+  account_blocked: 'Аккаунт заблокирован администрацией Crevo. Если это ошибка, напишите в поддержку.',
   unauthorized: 'Сессия истекла. Войдите снова.',
   invalid_password: 'Неверный пароль.',
   balance_not_paid_out:
@@ -119,7 +121,11 @@ export async function api<T>(
   path: string,
   init: { method?: string; body?: unknown } = {},
 ): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    // Платформа для аналитики (устройства в админке).
+    'X-Crevo-Client': Platform.OS === 'ios' ? 'ios' : 'android',
+  };
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
   let res: Response;

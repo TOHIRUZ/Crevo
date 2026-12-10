@@ -43,16 +43,25 @@ enum PaymentProvider {
 }
 
 model User {
-  id           String    @id @default(cuid())
-  email        String    @unique
-  passwordHash String
-  displayName  String
-  role         Role      @default(subscriber)
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id            String          @id @default(cuid())
+  email         String          @unique
+  passwordHash  String
+  displayName   String
+  role          Role            @default(subscriber)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
   /// Аккаунт удалён по просьбе пользователя: личные данные стёрты, вход невозможен.
   /// Строку не удаляем: на неё ссылаются платежи, которые нужно хранить для учёта.
-  deletedAt    DateTime?
+  deletedAt     DateTime?
+  /// Заблокирован админом: вход невозможен, страница автора и посты скрыты.
+  blockedAt     DateTime?
+  blockReason   String?
+  /// Откуда зарегистрировался (для аналитики): платформа, страна и регион по IP. Сам IP не храним.
+  signupClient  ClientPlatform?
+  signupCountry String?
+  signupRegion  String?
+  /// Последний запрос с токеном (с точностью до дня).
+  lastSeenAt    DateTime?
 
   creatorProfile   CreatorProfile?
   subscriptions    Subscription[]
@@ -69,6 +78,10 @@ model User {
   watchProgress    WatchProgress[]
   watchLater       WatchLater[]
   pushDevices      PushDevice[]
+  activityDays     ActivityDay[]
+  reports          Report[]          @relation("Reporter")
+  resolvedReports  Report[]          @relation("ReportResolver")
+  adminActions     AdminAction[]
 
   /// Пуш-уведомления о новых постах в приложении (общий выключатель).
   notifyPush Boolean @default(true)
@@ -99,6 +112,7 @@ model CreatorProfile {
   payouts       Payout[]
   subEvents     SubscriptionEvent[]
   promoCodes    PromoCode[]
+  reports       Report[]
 }
 
 /// Ежемесячный тариф автора. level задаёт иерархию: подписка уровня N открывает посты уровней <= N.
@@ -156,6 +170,10 @@ model Subscription {
   promoCodeId        String?
   promoCode          PromoCode?         @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
   promoPaymentsLeft  Int                @default(0)
+  /// Для аналитики: когда начался пробный период и когда после него прошла первая оплата.
+  /// trialEndsAt обнуляется после оплаты, поэтому храним отдельно.
+  trialStartedAt     DateTime?
+  trialConvertedAt   DateTime?
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
@@ -181,6 +199,9 @@ model Post {
   publishedAt  DateTime       @default(now())
   /// Подписчикам разослали уведомление о посте (или решили не рассылать). Защита от повторной рассылки.
   notifiedAt   DateTime?
+  /// Скрыт админом (модерация): виден только автору с пометкой, остальным как будто его нет.
+  hiddenAt     DateTime?
+  hiddenReason String?
   /// Обложка: картинка, которую видят все, даже без доступа к посту. Не входит в media.
   /// Цена разовой покупки поста в тийинах; null = не продаётся. Только для закрытых постов.
   priceTiyin   Int?
@@ -196,6 +217,7 @@ model Post {
   watchLater    WatchLater[]
   purchases     PostPurchase[]
   payments      Payment[]
+  reports       Report[]
 
   @@index([creatorId, publishedAt])
   @@index([notifiedAt, publishedAt])
@@ -484,7 +506,8 @@ model Comment {
   body      String
   createdAt DateTime  @default(now())
 
-  likes CommentLike[]
+  likes   CommentLike[]
+  reports Report[]
 
   @@index([postId, parentId, createdAt])
   @@index([parentId, createdAt])
@@ -509,13 +532,13 @@ model CommentLike {
  */
 model WatchProgress {
   userId      String
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   postId      String
-  post        Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  post        Post            @relation(fields: [postId], references: [id], onDelete: Cascade)
   /**
    * Секунда видео, на которой остановился зритель. У постов без видео 0.
    */
-  positionSec Float     @default(0)
+  positionSec Float           @default(0)
   /**
    * Длина видео по данным плеера; null у постов без видео.
    */
@@ -523,13 +546,17 @@ model WatchProgress {
   /**
    * Досмотрел (до конца или почти): в «Продолжить просмотр» не попадает.
    */
-  completed   Boolean   @default(false)
+  completed   Boolean         @default(false)
   /**
    * Когда впервые досмотрел: для аналитики автора.
    */
   completedAt DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  /// Сколько секунд видео реально просмотрено (сумма продвижений вперёд), для времени просмотра.
+  watchedSec  Float           @default(0)
+  /// С какого устройства открыл впервые.
+  client      ClientPlatform?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
 
   @@id([userId, postId])
   @@index([userId, updatedAt])
@@ -657,4 +684,101 @@ model PostPurchase {
 
   @@id([postId, userId])
   @@index([userId, createdAt])
+}
+
+// ---------- Админка: активность, жалобы, журнал действий ----------
+
+/// Платформа клиента: сайт, приложения iOS и Android, телевизор. Клиент присылает заголовок X-Crevo-Client.
+enum ClientPlatform {
+  web
+  ios
+  android
+  tv
+  other
+}
+
+/**
+ * Активность пользователя по дням и устройствам: из неё DAU/WAU/MAU, устройства, география
+ * и время просмотра по дням. Одна строка на (день по Ташкенту, пользователь, платформа).
+ */
+model ActivityDay {
+  day        DateTime       @db.Date
+  userId     String
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  client     ClientPlatform
+  /// Страна (ISO 3166-1, UZ) и регион по IP на первый запрос дня. IP не храним.
+  country    String?
+  region     String?
+  /// Открытые посты (впервые) и секунды просмотренного видео за день.
+  views      Int            @default(0)
+  watchedSec Float          @default(0)
+  createdAt  DateTime       @default(now())
+
+  @@id([day, userId, client])
+  @@index([userId])
+}
+
+enum ReportReason {
+  spam
+  nudity // откровенный контент (18+ на платформе запрещён)
+  violence
+  hate
+  fraud
+  copyright
+  other
+}
+
+enum ReportStatus {
+  open
+  resolved // приняты меры
+  dismissed // нарушения нет
+}
+
+/**
+ * Жалоба пользователя на пост, комментарий или автора. Админ разбирает в админке.
+ */
+model Report {
+  id           String          @id @default(cuid())
+  reporterId   String
+  reporter     User            @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  postId       String?
+  post         Post?           @relation(fields: [postId], references: [id], onDelete: SetNull)
+  commentId    String?
+  comment      Comment?        @relation(fields: [commentId], references: [id], onDelete: SetNull)
+  creatorId    String?
+  creator      CreatorProfile? @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  reason       ReportReason
+  details      String          @default("")
+  /// Что было на момент жалобы (текст комментария, заголовок поста): остаётся, даже если удалят.
+  snapshot     String          @default("")
+  status       ReportStatus    @default(open)
+  /// Что сделал админ: dismiss, hide_post, delete_comment, block_user.
+  action       String?
+  resolvedById String?
+  resolvedBy   User?           @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+  resolvedAt   DateTime?
+  createdAt    DateTime        @default(now())
+
+  @@index([status, createdAt])
+  @@index([postId])
+  @@index([commentId])
+  @@index([creatorId])
+}
+
+/**
+ * Журнал действий админов: кто, что и с чем сделал. Записи не меняем.
+ */
+model AdminAction {
+  id         String   @id @default(cuid())
+  adminId    String
+  admin      User     @relation(fields: [adminId], references: [id], onDelete: Restrict)
+  /// block_user, unblock_user, hide_post, unhide_post, delete_comment, resolve_report, dismiss_report.
+  action     String
+  targetType String
+  targetId   String
+  note       String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([targetType, targetId])
 }

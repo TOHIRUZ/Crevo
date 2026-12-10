@@ -127,6 +127,9 @@ export async function api<T>(
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
+  // Платформа для аналитики. Только на запросах, которые и так идут с preflight (вход, запись):
+  // открытые GET гостей остаются «простыми» запросами без лишнего OPTIONS.
+  if (init.auth || init.body !== undefined) headers['X-Crevo-Client'] = 'web';
   if (init.auth) {
     const token = getToken();
     if (token) headers.Authorization = `Bearer ${token}`;

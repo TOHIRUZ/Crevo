@@ -8,6 +8,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import type { Viewer } from '../domain/access.js';
 import { ApiError } from '../common/errors.js';
+import { ActivityService } from '../activity/activity.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { RequestWithViewer } from './viewer.js';
 
@@ -18,6 +19,7 @@ abstract class BaseAuthGuard implements CanActivate {
   constructor(
     @Inject(JwtService) private readonly jwt: JwtService,
     @Inject(PrismaService) private readonly db: PrismaService,
+    @Inject(ActivityService) private readonly activity: ActivityService,
   ) {}
 
   protected abstract readonly required: boolean;
@@ -40,6 +42,8 @@ abstract class BaseAuthGuard implements CanActivate {
     const viewer = await this.loadViewer(userId);
     if (!viewer) throw unauthorized();
     req.viewer = viewer;
+    // Для аналитики: кто сегодня заходил и с какого устройства. Запрос не ждёт записи.
+    void this.activity.touch(viewer.userId, req);
     return true;
   }
 
@@ -51,11 +55,15 @@ abstract class BaseAuthGuard implements CanActivate {
         id: true,
         role: true,
         deletedAt: true,
+        blockedAt: true,
         creatorProfile: { select: { id: true } },
       },
     });
     // Удалённый аккаунт: старые токены больше не действуют.
     if (!user || user.deletedAt) return null;
+    // Заблокирован админом: отдельный код, чтобы клиент показал понятный текст.
+    if (user.blockedAt)
+      throw new ApiError(HttpStatus.FORBIDDEN, 'account_blocked');
     return {
       userId: user.id,
       role: user.role,

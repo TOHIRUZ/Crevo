@@ -8,8 +8,10 @@ import {
   Param,
   Put,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { type WatchProgressInput, watchProgressSchema } from '@crevo/shared';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentViewer } from '../auth/viewer.js';
@@ -29,8 +31,9 @@ export class WatchController {
     @CurrentViewer() viewer: Viewer,
     @Param('id') id: string,
     @Body(new ZodPipe(watchProgressSchema)) body: WatchProgressInput,
+    @Req() req: Request,
   ) {
-    return this.watch.saveProgress(viewer, id, body);
+    return this.watch.saveProgress(viewer, id, body, req);
   }
 
   @Get('me/continue')

@@ -1,7 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
+import type { Request } from 'express';
 import type { WatchProgressInput } from '@crevo/shared';
 import { notFound } from '../common/errors.js';
 import { type Viewer, isSubscriptionEntitled } from '../domain/access.js';
+import { ActivityService } from '../activity/activity.service.js';
+import { requestClient } from '../activity/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EngagementService } from './engagement.service.js';
 import {
@@ -17,6 +20,9 @@ const postWithCreator = {
 
 /** Сколько дней видео считается новым в разделе «Новое». ДОГАДКА. */
 export const NEW_VIDEO_DAYS = 14;
+
+/** Плеер шлёт позицию раз в несколько секунд: больший скачок вперёд значит перемотку. */
+export const MAX_WATCH_STEP_SEC = 90;
 
 /** Меньше этого с начала видео в «Продолжить просмотр» не попадает: человек только открыл. */
 export const MIN_RESUME_SEC = 5;
@@ -41,6 +47,7 @@ export class WatchService {
     @Inject(PrismaService) private readonly db: PrismaService,
     @Inject(PostsService) private readonly posts: PostsService,
     @Inject(EngagementService) private readonly engagement: EngagementService,
+    @Inject(ActivityService) private readonly activity: ActivityService,
   ) {}
 
   /** Открыл пост или продвинулся в видео: запись в истории и место, с которого продолжить. */
@@ -48,6 +55,7 @@ export class WatchService {
     viewer: Viewer,
     postId: string,
     input: WatchProgressInput,
+    req?: Request,
   ) {
     await this.engagement.openPost(viewer, postId);
     const key = { userId_postId: { userId: viewer.userId, postId } };
@@ -57,18 +65,31 @@ export class WatchService {
       ? Math.min(input.positionSec, durationSec)
       : input.positionSec;
     const completed = isCompleted(positionSec, durationSec);
+    // Время просмотра: продвижение вперёд с прошлого сохранения. Скачок больше MAX_WATCH_STEP_SEC
+    // считаем перемоткой, назад (пересмотр) не считаем.
+    const step = positionSec - (prev?.positionSec ?? 0);
+    const watched = step > 0 && step <= MAX_WATCH_STEP_SEC ? step : 0;
+    const client = req ? requestClient(req) : null;
     const data = {
       positionSec,
       durationSec,
       completed,
+      watchedSec: (prev?.watchedSec ?? 0) + watched,
       // Досмотр засчитываем один раз: пересмотр с начала дату не сдвигает.
       completedAt: prev?.completedAt ?? (completed ? new Date() : null),
     };
     const row = await this.db.watchProgress.upsert({
       where: key,
-      create: { userId: viewer.userId, postId, ...data },
+      create: { userId: viewer.userId, postId, ...data, client },
       update: data,
     });
+    if (req && client)
+      await this.activity
+        .addWatch(viewer.userId, client, req, {
+          views: prev ? 0 : 1,
+          watchedSec: watched,
+        })
+        .catch(() => undefined);
     return {
       positionSec: row.positionSec,
       durationSec: row.durationSec,

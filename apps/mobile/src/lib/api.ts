@@ -1,5 +1,6 @@
 import { t } from './i18n';
 import type { MediaView, PostView } from '@crevo/shared';
+import { Platform } from 'react-native';
 import { API_URL } from './config';
 
 /** Клиент API Crevo. Те же адреса и ответы, что у сайта (apps/web/src/lib/api.ts). */
@@ -119,7 +120,11 @@ export async function api<T>(
   path: string,
   init: { method?: string; body?: unknown } = {},
 ): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    // Платформа для аналитики (устройства в админке).
+    'X-Crevo-Client': Platform.OS === 'ios' ? 'ios' : 'android',
+  };
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
   let res: Response;

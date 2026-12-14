@@ -12,10 +12,10 @@ export async function generateMetadata({
   return pageMeta({
     lang,
     path: '/',
-    title: translate(lang, 'Crevo — подписки на закрытый контент авторов'),
+    title: translate(lang, 'Crevo — закрытый контент любимых авторов по подписке'),
     description: translate(
       lang,
-      'Crevo: подписки на закрытый контент любимых авторов. Видео, уроки и посты на сайте, в приложениях и на Smart TV.',
+      'Эксклюзивные видео, уроки и посты любимых авторов в одной подписке. Оплата картой Uzcard и Humo через Payme и Click. Смотрите на сайте, в телефоне и на Smart TV.',
     ),
   });
 }

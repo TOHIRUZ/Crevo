@@ -14,10 +14,10 @@ export async function generateMetadata({
   return pageMeta({
     lang,
     path: '/browse',
-    title: `${translate(lang, 'Видео и посты авторов')} · Crevo`,
+    title: `${translate(lang, 'Новые видео и посты авторов')} · Crevo`,
     description: translate(
       lang,
-      'Новые видео, фото и посты авторов на Crevo. Часть открыта всем, остальное по подписке.',
+      'Свежие видео, фото и уроки авторов Crevo. Открытые публикации смотрите бесплатно, закрытые — по подписке на автора.',
     ),
   });
 }

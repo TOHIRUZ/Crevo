@@ -1175,4 +1175,14 @@ export const uz: Record<string, string> = {
   "Пользователь не заблокирован.": "Foydalanuvchi bloklanmagan.",
   "Жалобу уже разобрали. Обновите страницу.": "Shikoyat allaqachon ko'rib chiqilgan. Sahifani yangilang.",
   "Это действие не подходит к жалобе.": "Bu harakat shikoyatga mos kelmaydi.",
+  // SEO: заголовки и описания страниц для поиска и превью ссылок.
+  "Crevo — закрытый контент любимых авторов по подписке": "Crevo — sevimli mualliflarning yopiq kontenti obuna orqali",
+  "Эксклюзивные видео, уроки и посты любимых авторов в одной подписке. Оплата картой Uzcard и Humo через Payme и Click. Смотрите на сайте, в телефоне и на Smart TV.": "Sevimli mualliflaringizning eksklyuziv videolari, darslari va postlari bitta obunada. Uzcard va Humo kartasi bilan Payme yoki Click orqali to'lov. Saytda, telefonda va Smart TV'da tomosha qiling.",
+  "Новые видео и посты авторов": "Mualliflarning yangi videolari va postlari",
+  "Свежие видео, фото и уроки авторов Crevo. Открытые публикации смотрите бесплатно, закрытые — по подписке на автора.": "Crevo mualliflarining yangi videolari, fotosuratlari va darslari. Ochiq postlarni bepul ko'ring, yopiqlarini esa muallifga obuna bo'lib.",
+  "Подписка — от {0} в месяц.": "Obuna — oyiga {0} dan.",
+  "{0} (@{1}) — эксклюзив на Crevo": "{0} (@{1}) — Crevo'da eksklyuziv",
+  "{0}: закрытый пост для подписчиков. Откройте его по подписке на Crevo.": "{0}: obunachilar uchun yopiq post. Uni Crevo'da obuna bo'lib oching.",
+  "{0}: новая публикация на Crevo.": "{0}: Crevo'dagi yangi post.",
+  "{0}: эксклюзивные видео, фото и посты по подписке. Смотрите на сайте, в приложении и на Smart TV.": "{0}: obuna orqali eksklyuziv videolar, fotosuratlar va postlar. Saytda, ilovada va Smart TV'da tomosha qiling.",
 };

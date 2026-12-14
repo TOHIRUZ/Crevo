@@ -2,10 +2,12 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   Inject,
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -47,6 +49,13 @@ export class CreatorsController {
     body: UpdateCreatorProfileInput,
   ) {
     return this.creators.updateProfile(viewer, body);
+  }
+
+  /** Популярные авторы для главной: больше подписчиков и публикаций выше. */
+  @Get('creators')
+  @Header('Cache-Control', 'public, max-age=120')
+  popular(@Query('limit') limit?: string) {
+    return this.creators.popular(limit);
   }
 
   /** Публичная страница автора. Со входом добавляет viewer: своя ли страница и текущая подписка. */

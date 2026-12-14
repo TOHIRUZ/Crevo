@@ -68,6 +68,81 @@ export class CreatorsService {
     };
   }
 
+  /**
+   * Популярные авторы для главной страницы. Только авторы с хотя бы одной опубликованной
+   * записью; порядок: действующие подписчики, затем число публикаций, затем свежесть.
+   * Авторов пока немного, поэтому сортируем в памяти среди последних 300 активных.
+   */
+  async popular(rawLimit?: string) {
+    const limit = Math.min(Math.max(Number(rawLimit) || 12, 1), 24);
+    const now = new Date();
+    const published = {
+      draft: false,
+      hiddenAt: null,
+      publishedAt: { lte: now },
+    };
+    const creators = await this.db.creatorProfile.findMany({
+      where: {
+        deletedAt: null,
+        user: { blockedAt: null },
+        posts: { some: published },
+      },
+      select: {
+        id: true,
+        handle: true,
+        displayName: true,
+        bio: true,
+        avatarUrl: true,
+        coverUrl: true,
+        tiers: {
+          where: { isArchived: false },
+          select: { priceMonthlyTiyin: true },
+          orderBy: { priceMonthlyTiyin: 'asc' },
+          take: 1,
+        },
+        posts: {
+          where: published,
+          select: { publishedAt: true },
+          orderBy: { publishedAt: 'desc' },
+          take: 1,
+        },
+        _count: { select: { posts: { where: published } } },
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 300,
+    });
+    if (creators.length === 0) return { items: [] };
+    const subs = await this.db.subscription.groupBy({
+      by: ['creatorId'],
+      where: {
+        creatorId: { in: creators.map((c) => c.id) },
+        status: { in: ['active', 'canceled', 'past_due'] },
+        currentPeriodEnd: { gt: now },
+      },
+      _count: { _all: true },
+    });
+    const subCount = new Map(subs.map((s) => [s.creatorId, s._count._all]));
+    const items = creators.map((c) => ({
+      id: c.id,
+      handle: c.handle,
+      displayName: c.displayName,
+      bio: c.bio.length > 160 ? `${c.bio.slice(0, 159)}…` : c.bio,
+      avatarUrl: c.avatarUrl,
+      coverUrl: c.coverUrl,
+      subscriberCount: subCount.get(c.id) ?? 0,
+      postCount: c._count.posts,
+      minPriceTiyin: c.tiers[0]?.priceMonthlyTiyin ?? null,
+      lastPostAt: c.posts[0]?.publishedAt ?? null,
+    }));
+    items.sort(
+      (a, b) =>
+        b.subscriberCount - a.subscriberCount ||
+        b.postCount - a.postCount ||
+        (b.lastPostAt?.getTime() ?? 0) - (a.lastPostAt?.getTime() ?? 0),
+    );
+    return { items: items.slice(0, limit) };
+  }
+
   /** Что видит вошедший зритель на странице автора: своя ли это страница и его подписка. */
   private async viewerState(viewer: Viewer, creatorId: string) {
     const sub = await this.db.subscription.findUnique({

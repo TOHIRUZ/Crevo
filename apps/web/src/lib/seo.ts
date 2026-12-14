@@ -190,3 +190,32 @@ export function absoluteMediaUrl(url: string | null | undefined) {
     return null;
   }
 }
+
+/** Автор в подборке «Популярные авторы» на главной (GET /creators). */
+export type HomeCreator = {
+  id: string;
+  handle: string;
+  displayName: string;
+  bio: string;
+  avatarUrl: string | null;
+  coverUrl: string | null;
+  subscriberCount: number;
+  postCount: number;
+  minPriceTiyin: number | null;
+};
+
+export type HomeData = { creators: HomeCreator[]; posts: SeoPost[] };
+
+/**
+ * Данные главной: популярные авторы и новые публикации, как их видит гость. Отдаются
+ * в HTML сразу, поэтому видны поисковикам и не ждут загрузки скриптов.
+ */
+export async function getHomeData(): Promise<HomeData> {
+  'use cache';
+  cacheLife('minutes');
+  const [creators, posts] = await Promise.all([
+    getJson<{ items: HomeCreator[] }>('/creators?limit=12'),
+    getJson<{ items: SeoPost[] }>('/explore?limit=8'),
+  ]);
+  return { creators: creators?.items ?? [], posts: posts?.items ?? [] };
+}

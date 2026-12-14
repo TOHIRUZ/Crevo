@@ -1,7 +1,13 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { translate } from '@crevo/shared';
 import { langFrom } from '../../lib/i18n-server';
-import { absoluteUrl, localizedPath, pageMeta } from '../../lib/seo';
+import {
+  absoluteUrl,
+  getHomeData,
+  localizedPath,
+  pageMeta,
+} from '../../lib/seo';
 import { Home } from './_home/Home';
 import { JsonLd } from './_site/JsonLd';
 
@@ -54,7 +60,15 @@ export default async function HomePage({ params }: PageProps<'/[lang]'>) {
           ],
         }}
       />
-      <Home />
+      <Suspense fallback={<Home creators={[]} posts={[]} />}>
+        <HomeWithData />
+      </Suspense>
     </>
   );
+}
+
+/** Популярные авторы и новые публикации приходят в HTML сразу (кэш на несколько минут). */
+async function HomeWithData() {
+  const { creators, posts } = await getHomeData();
+  return <Home creators={creators} posts={posts} />;
 }

@@ -27,7 +27,7 @@ function creatorDescription(
   const from = prices.length
     ? translate(
         lang,
-        'Подписка от {0} в месяц.',
+        'Подписка — от {0} в месяц.',
         formatSumText(lang, Math.min(...prices)),
       )
     : '';
@@ -35,7 +35,7 @@ function creatorDescription(
     snippet(c.bio, 120) ||
     translate(
       lang,
-      '{0} на Crevo: видео, фото и посты по подписке.',
+      '{0}: эксклюзивные видео, фото и посты по подписке. Смотрите на сайте, в приложении и на Smart TV.',
       c.displayName,
     );
   return snippet(`${about} ${from}`);
@@ -51,7 +51,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return pageMeta({
     lang,
     path: `/@${creator.handle}`,
-    title: `${creator.displayName} (@${creator.handle}) · Crevo`,
+    title: translate(
+      lang,
+      '{0} (@{1}) — эксклюзив на Crevo',
+      creator.displayName,
+      creator.handle,
+    ),
     description: creatorDescription(lang, creator),
     image:
       absoluteMediaUrl(creator.coverUrl) ?? absoluteMediaUrl(creator.avatarUrl),

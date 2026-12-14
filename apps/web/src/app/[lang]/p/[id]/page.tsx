@@ -25,7 +25,17 @@ function postDescription(lang: Parameters<typeof translate>[0], p: SeoPost) {
   return (
     snippet(p.teaser) ||
     (!p.locked ? snippet(p.body) : '') ||
-    translate(lang, 'Пост автора {0} на Crevo.', p.creator.displayName)
+    (p.locked
+      ? translate(
+          lang,
+          '{0}: закрытый пост для подписчиков. Откройте его по подписке на Crevo.',
+          p.creator.displayName,
+        )
+      : translate(
+          lang,
+          '{0}: новая публикация на Crevo.',
+          p.creator.displayName,
+        ))
   );
 }
 

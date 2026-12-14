@@ -21,7 +21,7 @@ export async function generateMetadata({
     title: 'Crevo',
     description: translate(
       lang,
-      'Crevo: подписки на закрытый контент любимых авторов. Видео, уроки и посты на сайте, в приложениях и на Smart TV.',
+      'Эксклюзивные видео, уроки и посты любимых авторов в одной подписке. Оплата картой Uzcard и Humo через Payme и Click. Смотрите на сайте, в телефоне и на Smart TV.',
     ),
     icons: { apple: '/icon.png' },
     openGraph: { siteName: 'Crevo', images: [DEFAULT_OG_IMAGE] },

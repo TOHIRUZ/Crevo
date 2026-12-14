@@ -1,37 +1,92 @@
 'use client';
 
-import { LangSwitch } from '../_site/LangSwitch';
-import { useT } from '../../../lib/i18n';
 import Link from 'next/link';
-import type { PaymentProvider } from '@crevo/shared';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { api, creatorPath, formatSum } from '../../../lib/api';
+import { intlLocale, useT } from '../../../lib/i18n';
+import type { HomeCreator } from '../../../lib/seo';
+import { Avatar } from '../_site/Avatar';
+import { LangSwitch } from '../_site/LangSwitch';
+import { compactNumber, plural, type WatchItem } from '../_watch/format';
+import {
+  ChevronIcon,
+  ResumeIcon,
+  SearchIcon,
+  SparkIcon,
+} from '../_watch/icons';
+import { useSession } from '../_watch/session';
+import { VideoCard } from '../_watch/VideoCard';
+import c from '../_watch/cards.module.css';
 import {
   creatorBenefits,
   faq,
-  featuredCreators,
   nav,
   platforms,
   pricing,
   subscriberSteps,
+  topics,
 } from './content';
 import s from '../page.module.css';
 
-const providerLabels: Record<PaymentProvider, string> = {
-  payme: 'Payme',
-  click: 'Click',
-  app_store: 'App Store',
-  google_play: 'Google Play',
+type Props = {
+  /** Популярные авторы и новые публикации глазами гостя (с сервера). */
+  creators: HomeCreator[];
+  posts: WatchItem[];
 };
 
-const webProviders: PaymentProvider[] = ['payme', 'click'];
-
-export function Home() {
+/**
+ * Главная crevo.uz. Сначала зрителю: поиск, темы, «Продолжить просмотр» для вошедших,
+ * популярные авторы и новые публикации. Ниже блок для авторов: доход, условия, выплаты.
+ */
+export function Home({ creators, posts }: Props) {
   const t = useT();
+  const { signedIn, session } = useSession();
+  const isCreator = Boolean(session?.me.creatorProfile);
+
+  // Вошедшим: свои полки и новые публикации с их доступом (у гостя всё закрыто).
+  const [mine, setMine] = useState<{
+    resume: WatchItem[];
+    fresh: WatchItem[];
+    posts: WatchItem[] | null;
+  }>({ resume: [], fresh: [], posts: null });
+  useEffect(() => {
+    if (!signedIn) return;
+    let cancelled = false;
+    const get = (path: string) =>
+      api<{ items: WatchItem[] }>(path, { auth: true })
+        .then((r) => r.items)
+        .catch(() => null);
+    void Promise.all([
+      get('/me/continue?limit=4'),
+      get('/me/new?limit=4'),
+      get('/explore?limit=8'),
+    ]).then(([resume, fresh, latest]) => {
+      if (cancelled) return;
+      setMine({
+        resume: resume ?? [],
+        fresh: fresh ?? [],
+        posts: latest,
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [signedIn]);
+  const latest = mine.posts ?? posts;
+  // Ровные ряды по 4 на компьютере: 6 авторов -> 4, 9 -> 8.
+  const shownCreators =
+    creators.length > 4
+      ? creators.slice(0, creators.length - (creators.length % 4))
+      : creators;
+
   return (
     <>
       <header className={s.header}>
         <div className={`${s.container} ${s.headerInner}`}>
           <Link href="/" className={s.logo} aria-label={t('Crevo, на главную')}>
-            <span className={s.logoMark}>C</span>Crevo
+            <span className={s.logoMark}>C</span>
+            <span className={s.logoText}>Crevo</span>
           </Link>
           <nav className={s.nav} aria-label={t('Разделы')}>
             {nav.map((item) => (
@@ -41,88 +96,138 @@ export function Home() {
             ))}
           </nav>
           <div className={s.headerActions}>
-            <LangSwitch />
-            <Link href="/browse" className={s.linkBtn}>
-              {t('Смотреть')}
-            </Link>
-            <Link href="/login" className={s.linkBtn}>
-              {t('Войти')}
-            </Link>
+            <LangSwitch className={s.headerLang} />
             <Link
-              href="/signup?as=creator"
-              className={`${s.btn} ${s.btnSmall}`}
+              href="/browse"
+              className={s.iconBtn}
+              aria-label={t('Поиск')}
+              title={t('Поиск')}
             >
-              {t('Стать автором')}
+              <SearchIcon size={20} />
             </Link>
+            {signedIn ? (
+              <Link href="/browse" className={`${s.linkBtn} ${s.hideNarrow}`}>
+                {t('Смотреть')}
+              </Link>
+            ) : (
+              <Link href="/login" className={s.linkBtn}>
+                {t('Войти')}
+              </Link>
+            )}
+            {isCreator ? (
+              <Link href="/studio" className={`${s.btn} ${s.btnSmall}`}>
+                {t('Студия')}
+              </Link>
+            ) : (
+              <Link
+                href="/signup?as=creator"
+                className={`${s.btn} ${s.btnSmall}`}
+              >
+                {t('Стать автором')}
+              </Link>
+            )}
           </div>
         </div>
       </header>
 
       <main>
         <section className={s.hero}>
-          <div className={`${s.container} ${s.heroGrid}`}>
-            <div>
-              <p className={s.eyebrow}>{t('Платформа подписок для авторов')}</p>
-              <h1 className={s.heroTitle}>
-                {t('Закрытый контент любимых авторов')}
-                <span className={s.accent}>{t('по подписке')}</span>
-              </h1>
-              <p className={s.heroText}>
-                {t(
-                  'Авторы публикуют видео, уроки и посты только для своих подписчиков и получают доход каждый месяц. Подписчики смотрят на телефоне, компьютере и телевизоре.',
-                )}
-              </p>
-              <div className={s.heroActions}>
-                <a href="#featured" className={s.btn}>
-                  {t('Найти авторов')}
-                </a>
+          <div className={`${s.container} ${s.heroInner}`}>
+            <h1 className={s.heroTitle}>
+              {t('Закрытый контент любимых авторов')}{' '}
+              <span className={s.accent}>{t('по подписке')}</span>
+            </h1>
+            <p className={s.heroText}>
+              {t(
+                'Видео, уроки и посты, которых нет в открытых соцсетях. Смотрите на телефоне, компьютере и телевизоре.',
+              )}
+            </p>
+            <HeroSearch />
+            <div className={s.topics} aria-label={t('Популярные темы')}>
+              {topics.map((topic) => (
                 <Link
-                  href="/signup?as=creator"
-                  className={`${s.btn} ${s.btnGhost}`}
+                  key={topic}
+                  href={`/browse?q=${encodeURIComponent(t(topic))}`}
+                  className={s.topic}
                 >
-                  {t('Начать зарабатывать')}
+                  {t(topic)}
                 </Link>
-              </div>
-              <p className={s.heroNote}>
-                {t(
-                  'Оплата картой Uzcard и Humo через {0}',
-                  webProviders.map((p) => providerLabels[p]).join(' и '),
-                )}
-              </p>
+              ))}
             </div>
-
-            <div className={s.heroVisual} aria-hidden="true">
-              <div className={s.mockCard}>
-                <div className={s.mockCover} />
-                <div className={s.mockBody}>
-                  <div className={s.mockAvatar}>{t('М')}</div>
-                  <div className={s.mockName}>{t('Мадина Фит')}</div>
-                  <div className={s.mockMeta}>
-                    {t('Фитнес · 5 100 подписчиков')}
-                  </div>
-                  <div className={s.mockLocked}>
-                    <span>🔒</span>
-                    <div>
-                      <strong>{t('Тренировка на неделю')}</strong>
-                      <small>{t('Видео · 24 мин')}</small>
-                    </div>
-                  </div>
-                  <div className={s.mockSubscribe}>
-                    {t('Подписаться за 35 000 сум/мес')}
-                  </div>
-                </div>
-              </div>
-              <div className={`${s.floatChip} ${s.chipTop}`}>
-                {t('+ 1 новый подписчик')}
-              </div>
-              <div className={`${s.floatChip} ${s.chipBottom}`}>
-                {t('Доход за месяц: 4,2 млн сум')}
-              </div>
-            </div>
+            <p className={s.heroNote}>
+              {t('Оплата картой Uzcard и Humo через {0}', 'Payme и Click')}
+              <span className={s.heroNoteSep}>·</span>
+              <a href="#creators" className={s.heroCreatorLink}>
+                {t('Вы автор? Зарабатывайте на подписках')} →
+              </a>
+            </p>
           </div>
         </section>
 
-        <section id="how" className={s.section}>
+        {mine.fresh.length > 0 && (
+          <Shelf
+            icon={<SparkIcon size={22} />}
+            title={t('Новое от ваших авторов')}
+            more={{ href: '/new', label: t('Все') }}
+          >
+            <div className={c.shelfGrid}>
+              {mine.fresh.map((post) => (
+                <VideoCard key={post.id} post={post} />
+              ))}
+            </div>
+          </Shelf>
+        )}
+
+        {mine.resume.length > 0 && (
+          <Shelf
+            icon={<ResumeIcon size={22} />}
+            title={t('Продолжить просмотр')}
+            more={{ href: '/continue', label: t('Все') }}
+          >
+            <div className={c.shelfGrid}>
+              {mine.resume.map((post) => (
+                <VideoCard key={post.id} post={post} />
+              ))}
+            </div>
+          </Shelf>
+        )}
+
+        {creators.length > 0 && (
+          <Shelf
+            id="popular"
+            title={t('Популярные авторы')}
+            lead={t('Подпишитесь на тех, кто вам интересен')}
+          >
+            <div className={s.creatorRow}>
+              {shownCreators.map((creator) => (
+                <CreatorCard key={creator.id} creator={creator} />
+              ))}
+            </div>
+          </Shelf>
+        )}
+
+        {latest.length > 0 && (
+          <Shelf
+            id="new"
+            title={t('Новые публикации')}
+            lead={t('Открытые смотрите бесплатно, закрытые по подписке')}
+            more={{ href: '/browse', label: t('Смотреть все') }}
+          >
+            <div className={s.postGrid}>
+              {latest.map((post) => (
+                <VideoCard key={post.id} post={post} />
+              ))}
+            </div>
+            <Link
+              href="/browse"
+              className={`${s.btn} ${s.btnGhost} ${s.moreBtn}`}
+            >
+              {t('Смотреть все публикации')}
+            </Link>
+          </Shelf>
+        )}
+
+        <section id="how" className={`${s.section} ${s.sectionAlt}`}>
           <div className={s.container}>
             <h2 className={s.sectionTitle}>{t('Как это работает')}</h2>
             <p className={s.sectionLead}>
@@ -130,118 +235,77 @@ export function Home() {
             </p>
             <ol className={s.steps}>
               {subscriberSteps.map((step, i) => (
-                <li key={t(step.title)} className={s.step}>
+                <li key={step.title} className={s.step}>
                   <span className={s.stepNum}>{i + 1}</span>
-                  <h3>{t(step.title)}</h3>
-                  <p>{t(step.text)}</p>
+                  <div>
+                    <h3>{t(step.title)}</h3>
+                    <p>{t(step.text)}</p>
+                  </div>
                 </li>
               ))}
             </ol>
           </div>
         </section>
 
-        <section id="creators" className={`${s.section} ${s.sectionAlt}`}>
-          <div className={s.container}>
-            <h2 className={s.sectionTitle}>{t('Авторам')}</h2>
-            <p className={s.sectionLead}>
-              {t('Превратите аудиторию в ежемесячный доход')}
-            </p>
-            <div className={s.benefits}>
-              {creatorBenefits.map((b) => (
-                <article key={t(b.title)} className={s.benefit}>
-                  <span className={s.benefitIcon} aria-hidden="true">
-                    {b.icon}
-                  </span>
-                  <h3>{t(b.title)}</h3>
-                  <p>{t(b.text)}</p>
-                </article>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        <section id="featured" className={s.section}>
-          <div className={s.container}>
-            <h2 className={s.sectionTitle}>{t('Популярные авторы')}</h2>
-            <p className={s.sectionLead}>
-              {t('Кулинария, спорт, образование, музыка и многое другое')}
-            </p>
-            <div className={s.creators}>
-              {featuredCreators.map((c) => (
-                <a key={c.handle} href="#" className={s.creator}>
-                  <div
-                    className={s.creatorCover}
-                    style={{
-                      background: `linear-gradient(135deg, hsl(${c.hue} 85% 60%), hsl(${c.hue + 40} 80% 45%))`,
-                    }}
-                  />
-                  <div className={s.creatorBody}>
-                    <div
-                      className={s.creatorAvatar}
-                      style={{ background: `hsl(${c.hue} 70% 45%)` }}
-                    >
-                      {c.name[0]}
+        <section id="creators" className={s.section}>
+          <div className={`${s.container} ${s.creatorsGrid}`}>
+            <div>
+              <p className={s.eyebrow}>{t('Авторам')}</p>
+              <h2 className={s.creatorsTitle}>
+                {t('Превратите аудиторию в ежемесячный доход')}
+              </h2>
+              <p className={s.creatorsLead}>
+                {t(
+                  'Публикуйте видео, уроки и посты для подписчиков. Цену подписки назначаете вы, деньги приходят на карту Uzcard или Humo.',
+                )}
+              </p>
+              <ul className={s.benefits}>
+                {creatorBenefits.map((b) => (
+                  <li key={b.title} className={s.benefit}>
+                    <span className={s.benefitIcon} aria-hidden="true">
+                      {b.icon}
+                    </span>
+                    <div>
+                      <h3>{t(b.title)}</h3>
+                      <p>{t(b.text)}</p>
                     </div>
-                    <h3>{c.name}</h3>
-                    <p className={s.creatorHandle}>@{c.handle}</p>
-                    <span className={s.tag}>{t(c.category)}</span>
-                    <div className={s.creatorFoot}>
-                      <span>{t('{0} подписчиков', c.subscribers)}</span>
-                      <strong>{t('от {0} сум', c.price)}</strong>
-                    </div>
-                  </div>
+                  </li>
+                ))}
+              </ul>
+              <div className={s.terms}>
+                <div>
+                  <strong>{pricing.commissionPercent}%</strong>
+                  <span>{t('комиссия платформы с оплаты')}</span>
+                </div>
+                <div>
+                  <strong>0 {t('сум')}</strong>
+                  <span>{t('за размещение и хостинг видео')}</span>
+                </div>
+                <div>
+                  <strong>{t('от {0}', pricing.minPriceSum)}</strong>
+                  <span>{t('сум в месяц: цена подписки')}</span>
+                </div>
+              </div>
+              <div className={s.creatorsActions}>
+                {isCreator ? (
+                  <Link href="/studio" className={s.btn}>
+                    {t('Открыть студию')}
+                  </Link>
+                ) : (
+                  <Link href="/signup?as=creator" className={s.btn}>
+                    {t('Создать страницу автора')}
+                  </Link>
+                )}
+                <a href="#faq" className={`${s.btn} ${s.btnGhost}`}>
+                  {t('Вопросы и ответы')}
                 </a>
-              ))}
+              </div>
             </div>
+            <IncomeCalculator />
           </div>
         </section>
 
-        <section id="pricing" className={`${s.section} ${s.sectionAlt}`}>
-          <div className={s.container}>
-            <h2 className={s.sectionTitle}>{t('Честные условия')}</h2>
-            <p className={s.sectionLead}>
-              {t('Без абонентской платы и скрытых платежей')}
-            </p>
-            <div className={s.pricing}>
-              <div className={s.priceCard}>
-                <h3>{t('Подписчикам')}</h3>
-                <div className={s.priceBig}>{t('0 сум')}</div>
-                <p>
-                  {t(
-                    'Регистрация бесплатная. Вы платите только за подписки на выбранных авторов.',
-                  )}
-                </p>
-                <ul>
-                  <li>{t('Отмена в любой момент')}</li>
-                  <li>{t('Доступ на всех устройствах')}</li>
-                  <li>{t('Напоминание перед списанием')}</li>
-                </ul>
-              </div>
-              <div className={`${s.priceCard} ${s.priceCardAccent}`}>
-                <h3>{t('Авторам')}</h3>
-                <div className={s.priceBig}>{pricing.commissionPercent}%</div>
-                <p>
-                  {t(
-                    'Комиссия платформы с каждой оплаты. Цену подписки вы назначаете сами, от {0} сум в месяц.',
-                    pricing.minPriceSum,
-                  )}
-                </p>
-                <ul>
-                  <li>{t('Без платы за размещение')}</li>
-                  <li>{t('Хостинг видео и защита включены')}</li>
-                  <li>{t('Выплаты на карту Uzcard и Humo')}</li>
-                </ul>
-              </div>
-            </div>
-            <p className={s.finePrint}>
-              {t(
-                'При оплате в приложениях для iPhone и Android дополнительно удерживается комиссия App Store или Google Play.',
-              )}
-            </p>
-          </div>
-        </section>
-
-        <section id="apps" className={s.section}>
+        <section id="apps" className={`${s.section} ${s.sectionAlt}`}>
           <div className={s.container}>
             <h2 className={s.sectionTitle}>{t('На всех экранах')}</h2>
             <p className={s.sectionLead}>{t('Одна подписка работает везде')}</p>
@@ -262,12 +326,12 @@ export function Home() {
           </div>
         </section>
 
-        <section id="faq" className={`${s.section} ${s.sectionAlt}`}>
+        <section id="faq" className={s.section}>
           <div className={`${s.container} ${s.narrow}`}>
             <h2 className={s.sectionTitle}>{t('Частые вопросы')}</h2>
             <div className={s.faq}>
               {faq.map((item) => (
-                <details key={t(item.q)} className={s.faqItem}>
+                <details key={item.q} className={s.faqItem}>
                   <summary>{t(item.q)}</summary>
                   <p>{t(item.a)}</p>
                 </details>
@@ -285,10 +349,10 @@ export function Home() {
               )}
             </p>
             <Link
-              href="/signup?as=creator"
+              href={isCreator ? '/studio' : '/signup?as=creator'}
               className={`${s.btn} ${s.btnLight}`}
             >
-              {t('Создать страницу автора')}
+              {isCreator ? t('Открыть студию') : t('Создать страницу автора')}
             </Link>
           </div>
         </section>
@@ -308,16 +372,16 @@ export function Home() {
           </div>
           <div className={s.footerCols}>
             <div>
-              <h4>{t('Платформа')}</h4>
+              <h4>{t('Зрителям')}</h4>
+              <Link href="/browse">{t('Смотреть')}</Link>
+              <a href="#popular">{t('Популярные авторы')}</a>
               <a href="#how">{t('Как это работает')}</a>
-              <a href="#creators">{t('Авторам')}</a>
-              <a href="#pricing">{t('Условия')}</a>
             </div>
             <div>
-              <h4>{t('Документы')}</h4>
-              <a href="#">{t('Пользовательское соглашение')}</a>
-              <a href="#">{t('Политика конфиденциальности')}</a>
-              <a href="#">{t('Правила контента')}</a>
+              <h4>{t('Авторам')}</h4>
+              <Link href="/signup?as=creator">{t('Стать автором')}</Link>
+              <a href="#creators">{t('Условия')}</a>
+              <Link href="/studio">{t('Студия')}</Link>
             </div>
             <div>
               <h4>{t('Поддержка')}</h4>
@@ -329,11 +393,183 @@ export function Home() {
         </div>
         <div className={`${s.container} ${s.footerBottom}`}>
           <span>© 2026 Crevo</span>
-          <span>
-            <b>RU</b> · <a href="#">O‘zbekcha</a>
-          </span>
+          <LangSwitch />
         </div>
       </footer>
     </>
+  );
+}
+
+function Shelf({
+  id,
+  icon,
+  title,
+  lead,
+  more,
+  children,
+}: {
+  id?: string;
+  icon?: ReactNode;
+  title: string;
+  lead?: string;
+  more?: { href: string; label: string };
+  children: ReactNode;
+}) {
+  return (
+    <section id={id} className={s.shelf}>
+      <div className={s.container}>
+        <div className={s.shelfHead}>
+          {icon && <span className={s.shelfIcon}>{icon}</span>}
+          <div className={s.shelfTitles}>
+            <h2>{title}</h2>
+            {lead && <p>{lead}</p>}
+          </div>
+          {more && (
+            <Link href={more.href} className={s.shelfMore}>
+              {more.label}
+              <ChevronIcon size={18} dir="right" />
+            </Link>
+          )}
+        </div>
+        {children}
+      </div>
+    </section>
+  );
+}
+
+/** Поиск по авторам и публикациям: ведёт на /browse?q=. */
+function HeroSearch() {
+  const t = useT();
+  const router = useRouter();
+  const [q, setQ] = useState('');
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const text = q.trim();
+    router.push(text ? `/browse?q=${encodeURIComponent(text)}` : '/browse');
+  }
+  return (
+    <form className={s.search} role="search" onSubmit={submit}>
+      <SearchIcon size={22} />
+      <input
+        type="search"
+        name="q"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder={t('Найти автора, урок или видео')}
+        aria-label={t('Найти автора, урок или видео')}
+        enterKeyHint="search"
+      />
+      <button type="submit" className={`${s.btn} ${s.searchBtn}`}>
+        {t('Найти')}
+      </button>
+    </form>
+  );
+}
+
+function CreatorCard({ creator }: { creator: HomeCreator }) {
+  const t = useT();
+  const subs = creator.subscriberCount;
+  const postsText = `${compactNumber(creator.postCount)} ${plural(creator.postCount, t('публикация'), t('публикации'), t('публикаций'))}`;
+  const subsText =
+    subs > 0
+      ? `${compactNumber(subs)} ${plural(subs, t('подписчик'), t('подписчика'), t('подписчиков'))}`
+      : null;
+  return (
+    <Link href={creatorPath(creator.handle)} className={s.creator}>
+      <div
+        className={s.creatorCover}
+        style={
+          creator.coverUrl
+            ? {
+                backgroundImage: `url("${creator.coverUrl}")`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+              }
+            : undefined
+        }
+      />
+      <div className={s.creatorBody}>
+        <span className={s.creatorAvatar}>
+          <Avatar
+            name={creator.displayName}
+            url={creator.avatarUrl}
+            size={56}
+          />
+        </span>
+        <h3>{creator.displayName}</h3>
+        <p className={s.creatorHandle}>@{creator.handle}</p>
+        {creator.bio && <p className={s.creatorBio}>{creator.bio}</p>}
+        <p className={s.creatorStats}>
+          {subsText ? `${subsText} · ${postsText}` : postsText}
+        </p>
+        <div className={s.creatorFoot}>
+          {creator.minPriceTiyin ? (
+            <strong>{t('от {0}/мес', formatSum(creator.minPriceTiyin))}</strong>
+          ) : (
+            <strong>{t('Бесплатные публикации')}</strong>
+          )}
+          <span className={s.creatorGo}>{t('Открыть')}</span>
+        </div>
+      </div>
+    </Link>
+  );
+}
+
+const PRICES = [15_000, 25_000, 35_000, 50_000, 100_000];
+
+/** Калькулятор дохода автора: подписчики × цена − комиссия платформы. */
+function IncomeCalculator() {
+  const t = useT();
+  const [subs, setSubs] = useState(200);
+  const [price, setPrice] = useState(25_000);
+  const num = (n: number) =>
+    new Intl.NumberFormat(intlLocale()).format(n).replace(/ /g, ' ');
+  const income = Math.round(
+    subs * price * (1 - pricing.commissionPercent / 100),
+  );
+  return (
+    <div className={s.calc}>
+      <h3>{t('Сколько можно заработать')}</h3>
+      <label className={s.calcField}>
+        <span>
+          {t('Подписчиков')}
+          <b>{num(subs)}</b>
+        </span>
+        <input
+          type="range"
+          min={10}
+          max={3000}
+          step={10}
+          value={subs}
+          onChange={(e) => setSubs(Number(e.target.value))}
+        />
+      </label>
+      <div className={s.calcField}>
+        <span>{t('Цена подписки в месяц')}</span>
+        <div className={s.calcPrices} role="group">
+          {PRICES.map((p) => (
+            <button
+              key={p}
+              type="button"
+              aria-pressed={p === price}
+              className={p === price ? s.calcPriceOn : undefined}
+              onClick={() => setPrice(p)}
+            >
+              {num(p)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className={s.calcResult}>
+        <span>{t('Ваш доход в месяц')}</span>
+        <strong>{t('{0} сум', num(income))}</strong>
+        <small>
+          {t(
+            'После комиссии платформы {0}%. Выплаты на карту Uzcard или Humo.',
+            pricing.commissionPercent,
+          )}
+        </small>
+      </div>
+    </div>
   );
 }

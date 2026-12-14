@@ -4,6 +4,7 @@ import { HttpStatus } from '@nestjs/common';
 import type { LoginInput, RegisterInput } from '@crevo/shared';
 import { ApiError, conflict } from '../common/errors.js';
 import type { ClientPlatform } from '../activity/client.js';
+import { isAdminEmail } from '../admin/admin-emails.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { hashPassword, verifyPassword } from './password.js';
 
@@ -49,6 +50,7 @@ export class AuthService {
         email: input.email,
         displayName: input.displayName,
         passwordHash: await hashPassword(input.password),
+        ...(isAdminEmail(input.email) ? { role: 'admin' as const } : {}),
         ...signup,
       },
     });

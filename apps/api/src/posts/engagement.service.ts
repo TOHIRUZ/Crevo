@@ -294,7 +294,10 @@ export class EngagementService {
       include: { minTier: { select: { level: true } } },
     });
     const isOwner = post && viewer?.creatorProfileId === post.creatorId;
-    if (!post || ((post.publishedAt > now || post.draft) && !isOwner)) {
+    if (
+      !post ||
+      ((post.publishedAt > now || post.draft || post.hiddenAt) && !isOwner)
+    ) {
       throw notFound('Пост');
     }
     const sub = await this.posts.viewerSubscription(viewer, post.creatorId);

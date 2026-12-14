@@ -1,0 +1,434 @@
+/* Админка: боковое меню, широкая рабочая область, таблицы, фильтры. */
+.page {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 232px 1fr;
+}
+.side {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 14px;
+  border-right: 1px solid var(--line);
+  background: var(--surface-alt);
+}
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px 16px;
+  font-weight: 800;
+  font-size: 19px;
+}
+.logo small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 2px 8px;
+  border-radius: 99px;
+  border: 1px solid var(--line-strong);
+}
+.mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: #fff;
+  background: var(--brand-gradient);
+  font-size: 16px;
+}
+.group {
+  margin: 14px 8px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.link,
+.linkOn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 14.5px;
+  color: var(--foreground);
+}
+.link:hover {
+  background: var(--surface);
+}
+.linkOn {
+  background: var(--surface);
+  font-weight: 650;
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+.count {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  color: #fff;
+  background: #c0264a;
+}
+.sideFoot {
+  margin-top: auto;
+  padding: 12px 8px 0;
+  font-size: 13px;
+  color: var(--muted);
+  display: grid;
+  gap: 6px;
+}
+.main {
+  min-width: 0;
+  width: 100%;
+  max-width: 1320px;
+  padding: 28px 32px 80px;
+}
+@media (max-width: 900px) {
+  .page {
+    grid-template-columns: 1fr;
+  }
+  .side {
+    position: sticky;
+    z-index: 5;
+    height: auto;
+    flex-direction: row;
+    align-items: center;
+    overflow-x: auto;
+    padding: 10px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    scrollbar-width: none;
+  }
+  .logo {
+    padding: 0 8px 0 0;
+  }
+  .logo small,
+  .group,
+  .sideFoot {
+    display: none;
+  }
+  .link,
+  .linkOn {
+    white-space: nowrap;
+  }
+  .main {
+    padding: 20px 16px 64px;
+  }
+}
+
+/* ---------- Заголовок страницы и фильтры ---------- */
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.title {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.lead {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 14.5px;
+  max-width: 720px;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 18px;
+}
+.search {
+  height: 38px;
+  min-width: 240px;
+  flex: 1 1 240px;
+  max-width: 380px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 14px;
+}
+.chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+}
+.chip,
+.chipOn {
+  border: 0;
+  border-radius: 9px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+  background: transparent;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.chipOn {
+  background: var(--surface);
+  color: var(--foreground);
+  font-weight: 650;
+  box-shadow: 0 1px 3px rgba(20, 18, 26, 0.12);
+}
+.select {
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1.5px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 14px;
+}
+.btn,
+.btnGhost,
+.btnDanger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 0;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+  color: #fff;
+  background: var(--brand-gradient);
+}
+.btnGhost {
+  color: var(--foreground);
+  background: transparent;
+  border: 1.5px solid var(--line-strong);
+}
+.btnDanger {
+  color: #c0264a;
+  background: transparent;
+  border: 1.5px solid color-mix(in srgb, #c0264a 40%, transparent);
+}
+.btn:disabled,
+.btnGhost:disabled,
+.btnDanger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ---------- Таблицы ---------- */
+.panel {
+  margin-top: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  overflow: hidden;
+}
+.scroll {
+  overflow-x: auto;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+.table th {
+  position: sticky;
+  top: 0;
+  text-align: left;
+  font-weight: 550;
+  font-size: 12.5px;
+  color: var(--muted);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  white-space: nowrap;
+}
+.table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  font-variant-numeric: tabular-nums;
+}
+.table tr:last-child td {
+  border-bottom: 0;
+}
+.table tbody tr:hover td {
+  background: color-mix(in srgb, var(--surface-alt) 60%, transparent);
+}
+.table a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.num {
+  text-align: right !important;
+  white-space: nowrap;
+}
+.nowrap {
+  white-space: nowrap;
+}
+.sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.clip {
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+.actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.empty {
+  padding: 32px;
+  text-align: center;
+  color: var(--muted);
+}
+.pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--muted);
+}
+.error {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  color: #9f1239;
+  background: #fff1f3;
+  border: 1px solid #fecdd6;
+  font-size: 14px;
+}
+.muted {
+  color: var(--muted);
+}
+
+/* Статусы: всегда с текстом, цвет только помогает. */
+.tag,
+.tagGood,
+.tagWarn,
+.tagBad,
+.tagInfo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.tagGood {
+  color: #0d6b3a;
+  background: #e8f7ee;
+  border-color: #bfe8cf;
+}
+.tagWarn {
+  color: #8a5a00;
+  background: #fff6e0;
+  border-color: #f3dca4;
+}
+.tagBad {
+  color: #9f1239;
+  background: #fff1f3;
+  border-color: #fecdd6;
+}
+.tagInfo {
+  color: #1d4ed8;
+  background: #eef4ff;
+  border-color: #cddcff;
+}
+@media (prefers-color-scheme: dark) {
+  .error {
+    color: #fda4af;
+    background: #2a1218;
+    border-color: #4c1d27;
+  }
+  .tagGood {
+    color: #6ee7a8;
+    background: #0f2419;
+    border-color: #1d4a32;
+  }
+  .tagWarn {
+    color: #fcd34d;
+    background: #2a2108;
+    border-color: #4a3a10;
+  }
+  .tagBad {
+    color: #fda4af;
+    background: #2a1218;
+    border-color: #4c1d27;
+  }
+  .tagInfo {
+    color: #93c5fd;
+    background: #0f1a2e;
+    border-color: #1e3a66;
+  }
+}
+
+/* ---------- Карточка пользователя ---------- */
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+.card {
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  display: grid;
+  gap: 4px;
+}
+.card span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.card strong {
+  font-size: 17px;
+}
+.h2 {
+  margin-top: 28px;
+  font-size: 17px;
+  font-weight: 750;
+}

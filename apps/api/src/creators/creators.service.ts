@@ -48,9 +48,11 @@ export class CreatorsService {
       where: { handle: handle.toLowerCase() },
       include: {
         tiers: { where: { isArchived: false }, orderBy: { level: 'asc' } },
+        user: { select: { blockedAt: true } },
       },
     });
-    if (!profile || profile.deletedAt) throw notFound('Автор');
+    if (!profile || profile.deletedAt || profile.user.blockedAt)
+      throw notFound('Автор');
     const subscriberCount = await this.db.subscription.count({
       where: {
         creatorId: profile.id,
@@ -58,7 +60,7 @@ export class CreatorsService {
         currentPeriodEnd: { gt: new Date() },
       },
     });
-    const { userId: _userId, ...rest } = profile;
+    const { userId: _userId, user: _user, ...rest } = profile;
     return {
       ...rest,
       subscriberCount,

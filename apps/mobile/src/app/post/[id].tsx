@@ -19,6 +19,7 @@ import { Comments } from '../../components/Comments';
 import { Badge } from '../../components/PostCard';
 import { PostMedia } from '../../components/PostMedia';
 import { Reactions } from '../../components/Reactions';
+import { ReportSheet, type ReportTarget } from '../../components/ReportSheet';
 import { Thumb } from '../../components/Thumb';
 import { Loading, Message } from '../../components/ui';
 import { VideoCard } from '../../components/VideoCard';
@@ -81,6 +82,7 @@ function Watch({ post }: { post: FeedItem }) {
   const c = useColors();
   const [stats, setStats] = useState<PostStats>(post.stats);
   const [related, setRelated] = useState<FeedItem[]>([]);
+  const [complaint, setComplaint] = useState<ReportTarget | null>(null);
   const [startAt] = useState(() => resumeFrom(post));
   const later = useWatchLater(post.id, post.stats.inWatchLater);
   const downloads = useDownloads();
@@ -119,6 +121,7 @@ function Watch({ post }: { post: FeedItem }) {
       keyboardVerticalOffset={Platform.OS === 'ios' ? 100 : 0}
     >
       <Stack.Screen options={{ title: '' }} />
+      <ReportSheet target={complaint} onClose={() => setComplaint(null)} />
       <ScrollView
         style={{ backgroundColor: c.bg }}
         contentContainerStyle={styles.wrap}
@@ -226,6 +229,11 @@ function Watch({ post }: { post: FeedItem }) {
                   message: `${post.title}\n${WEB_URL}/p/${post.id}`,
                 })
               }
+            />
+            <Chip
+              icon="flag-outline"
+              label={t('Пожаловаться')}
+              onPress={() => setComplaint({ postId: post.id })}
             />
           </ScrollView>
 

@@ -14,6 +14,7 @@ import {
 } from '@crevo/shared';
 import { api, errorText, getToken } from '../../../lib/api';
 import { Avatar } from './Avatar';
+import { ReportButton } from './ReportButton';
 import s from './post.module.css';
 
 type CommentsPage = { items: CommentView[]; nextCursor: string | null };
@@ -382,7 +383,7 @@ function CommentItem({
             <span className={s.authorTag}>{t('автор')}</span>
           )}
           <span className={s.commentTime}>{timeText(comment.createdAt)}</span>
-          {comment.canDelete && (
+          {comment.canDelete ? (
             <button
               type="button"
               className={s.commentDelete}
@@ -390,6 +391,13 @@ function CommentItem({
             >
               {t('Удалить')}
             </button>
+          ) : (
+            loggedIn && (
+              <ReportButton
+                target={{ commentId: comment.id }}
+                className={s.commentDelete}
+              />
+            )
           )}
         </div>
         <div className={s.commentBody}>{comment.body}</div>

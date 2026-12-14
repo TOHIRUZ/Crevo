@@ -16,6 +16,7 @@ import {
 } from '../../../../lib/api';
 import { Avatar } from '../../_site/Avatar';
 import { Comments, Reactions } from '../../_site/PostActions';
+import { ReportButton } from '../../_site/ReportButton';
 import { VideoPlayer, type TimeEvent } from '../../_site/VideoPlayer';
 import { mediaSummary } from '../../studio/format';
 import {
@@ -282,6 +283,11 @@ function Primary({
             <ShareIcon size={20} />
             {copied ? t('Ссылка скопирована') : t('Поделиться')}
           </button>
+          <ReportButton
+            target={{ postId: post.id }}
+            className={s.actionBtn}
+            label={`⚑ ${t('Пожаловаться')}`}
+          />
         </div>
       </div>
 

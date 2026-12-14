@@ -311,7 +311,10 @@ export class PostsService {
       include: { ...postInclude, creator: { select: creatorRefSelect } },
     });
     const isOwner = post && viewer?.creatorProfileId === post.creatorId;
-    if (!post || ((post.publishedAt > now || post.draft) && !isOwner)) {
+    if (
+      !post ||
+      ((post.publishedAt > now || post.draft || post.hiddenAt) && !isOwner)
+    ) {
       throw notFound('Пост');
     }
     const [sub, stats] = await Promise.all([
@@ -349,7 +352,9 @@ export class PostsService {
       // Автор видит черновики и отложенные посты, остальные только опубликованные.
       where: {
         creatorId: creator.id,
-        ...(isOwner ? {} : { publishedAt: { lte: now }, draft: false }),
+        ...(isOwner
+          ? {}
+          : { publishedAt: { lte: now }, draft: false, hiddenAt: null }),
       },
       include: postInclude,
       orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
@@ -403,6 +408,7 @@ export class PostsService {
         creatorId: { in: [...byCreator.keys()] },
         publishedAt: { lte: now },
         draft: false,
+        hiddenAt: null,
       },
       include: {
         ...postInclude,
@@ -441,6 +447,7 @@ export class PostsService {
     return {
       publishedAt: { lte: now },
       draft: false,
+      hiddenAt: null,
       creator: { deletedAt: null },
     };
   }

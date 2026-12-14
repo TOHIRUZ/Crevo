@@ -68,9 +68,12 @@ export class SubscriptionsService {
   ) {
     const tier = await this.db.tier.findUnique({
       where: { id: tierId },
-      include: { creator: true },
+      include: {
+        creator: { include: { user: { select: { blockedAt: true } } } },
+      },
     });
-    if (!tier || tier.isArchived) throw notFound('Тариф');
+    if (!tier || tier.isArchived || tier.creator.user.blockedAt)
+      throw notFound('Тариф');
     if (tier.creator.userId === subscriberId)
       throw badRequest('cannot_subscribe_to_self');
 
@@ -117,6 +120,7 @@ export class SubscriptionsService {
             currentPeriodStart: now,
             currentPeriodEnd: addDays(now, tier.trialDays),
             trialEndsAt: addDays(now, tier.trialDays),
+            trialStartedAt: now,
             provider: method.provider,
             paymentMethodId: method.id,
             promoCodeId: promo?.id ?? null,
@@ -179,8 +183,10 @@ export class SubscriptionsService {
   ) {
     const creator = await this.db.creatorProfile.findUnique({
       where: { id: creatorId },
+      include: { user: { select: { blockedAt: true } } },
     });
-    if (!creator || creator.deletedAt) throw notFound('Автор');
+    if (!creator || creator.deletedAt || creator.user.blockedAt)
+      throw notFound('Автор');
     if (creator.userId === subscriberId)
       throw badRequest('cannot_donate_to_self');
     const method = await this.methods.usable(
@@ -222,7 +228,13 @@ export class SubscriptionsService {
         minTier: { select: { level: true } },
       },
     });
-    if (!post || post.creator.deletedAt || post.draft || post.publishedAt > now)
+    if (
+      !post ||
+      post.creator.deletedAt ||
+      post.draft ||
+      post.hiddenAt ||
+      post.publishedAt > now
+    )
       throw notFound('Пост');
     if (!post.priceTiyin || post.visibility === 'public')
       throw badRequest('not_for_sale');
@@ -687,6 +699,8 @@ export class SubscriptionsService {
               currentPeriodStart: period.start,
               currentPeriodEnd: period.end,
               trialEndsAt: null,
+              // Первая оплата после пробного периода: пробный сконвертировался.
+              ...(current.trialEndsAt ? { trialConvertedAt: now } : {}),
               ...(payment.promoCodeId
                 ? {
                     promoPaymentsLeft: Math.max(

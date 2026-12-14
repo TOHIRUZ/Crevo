@@ -91,6 +91,13 @@ const errorTexts: Record<string, string> = {
   payout_not_requested: 'Заявку уже обработали. Обновите страницу.',
   payouts_not_configured: 'Выплаты пока не подключены.',
   admin_only: 'Раздел только для администраторов.',
+  account_blocked: 'Аккаунт заблокирован администрацией Crevo. Если это ошибка, напишите в поддержку.',
+  cannot_block_self: 'Нельзя заблокировать самого себя.',
+  cannot_block_admin: 'Администратора заблокировать нельзя.',
+  already_blocked: 'Пользователь уже заблокирован.',
+  not_blocked: 'Пользователь не заблокирован.',
+  report_already_resolved: 'Жалобу уже разобрали. Обновите страницу.',
+  wrong_action: 'Это действие не подходит к жалобе.',
   post_locked:
     'Оценки и комментарии доступны подписчикам, которым открыт пост.',
   not_found: 'Не найдено. Возможно, это уже удалили.',
@@ -127,6 +134,9 @@ export async function api<T>(
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
+  // Платформа для аналитики. Только на запросах, которые и так идут с preflight (вход, запись):
+  // открытые GET гостей остаются «простыми» запросами без лишнего OPTIONS.
+  if (init.auth || init.body !== undefined) headers['X-Crevo-Client'] = 'web';
   if (init.auth) {
     const token = getToken();
     if (token) headers.Authorization = `Bearer ${token}`;

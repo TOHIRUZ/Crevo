@@ -18,6 +18,7 @@ import {
 } from '@crevo/shared';
 import { api, errorText, type Page } from '../lib/api';
 import { useColors } from '../lib/theme';
+import { ReportSheet, type ReportTarget } from './ReportSheet';
 
 const timeText = (iso: string) =>
   fmtDate(new Date(iso), {
@@ -55,6 +56,7 @@ export function Comments({ postId, onCountChange }: Props) {
   const [items, setItems] = useState<CommentView[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [threads, setThreads] = useState<Record<string, Thread>>({});
+  const [report, setReport] = useState<ReportTarget | null>(null);
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -228,6 +230,7 @@ export function Comments({ postId, onCountChange }: Props) {
 
   return (
     <View style={styles.wrap}>
+      <ReportSheet target={report} onClose={() => setReport(null)} />
       <Text style={[styles.heading, { color: c.text }]}>
         {t('Комментарии')}
       </Text>
@@ -249,6 +252,7 @@ export function Comments({ postId, onCountChange }: Props) {
                 onLike={() => void toggleLike(item)}
                 onReply={() => startReply(item)}
                 onDelete={() => remove(item)}
+                onReport={() => setReport({ commentId: item.id })}
               />
               {item.replyCount > 0 && (
                 <Pressable
@@ -273,6 +277,7 @@ export function Comments({ postId, onCountChange }: Props) {
                       onLike={() => void toggleLike(r)}
                       onReply={() => startReply(r)}
                       onDelete={() => remove(r)}
+                      onReport={() => setReport({ commentId: r.id })}
                     />
                   ))}
                   {thread.cursor && (
@@ -365,12 +370,14 @@ function CommentRow({
   onLike,
   onReply,
   onDelete,
+  onReport,
 }: {
   item: CommentView;
   small?: boolean;
   onLike: () => void;
   onReply: () => void;
   onDelete: () => void;
+  onReport: () => void;
 }) {
   const c = useColors();
   return (
@@ -390,7 +397,7 @@ function CommentRow({
         <Text style={{ color: c.muted, fontSize: 12 }}>
           {timeText(item.createdAt)}
         </Text>
-        {item.canDelete && (
+        {item.canDelete ? (
           <Pressable
             onPress={onDelete}
             hitSlop={8}
@@ -398,6 +405,15 @@ function CommentRow({
             style={{ marginLeft: 'auto' }}
           >
             <Ionicons name="trash-outline" size={16} color={c.muted} />
+          </Pressable>
+        ) : (
+          <Pressable
+            onPress={onReport}
+            hitSlop={8}
+            accessibilityLabel={t('Пожаловаться')}
+            style={{ marginLeft: 'auto' }}
+          >
+            <Ionicons name="flag-outline" size={15} color={c.muted} />
           </Pressable>
         )}
       </View>

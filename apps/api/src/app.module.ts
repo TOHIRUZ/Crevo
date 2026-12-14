@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_FILTER } from '@nestjs/core';
+import { ActivityModule } from './activity/activity.module.js';
+import { AdminModule } from './admin/admin.module.js';
 import { AnalyticsModule } from './analytics/analytics.module.js';
 import { AccountModule } from './account/account.module.js';
 import { AuthModule } from './auth/auth.module.js';
@@ -18,6 +20,7 @@ import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
 @Module({
   imports: [
     PrismaModule,
+    ActivityModule,
     PaymentsModule,
     PayoutsModule,
     AuthModule,
@@ -30,6 +33,7 @@ import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
     NotificationsModule,
     AnalyticsModule,
     SeoModule,
+    AdminModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: PrismaExceptionFilter }],
 })

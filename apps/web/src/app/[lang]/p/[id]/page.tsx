@@ -39,6 +39,16 @@ function postDescription(lang: Parameters<typeof translate>[0], p: SeoPost) {
   );
 }
 
+/**
+ * Текст поста для schema.org: открытый пост отдаёт весь текст (до 5000
+ * символов), закрытый только то, что видит гость (тизер или описание).
+ */
+function postText(lang: Parameters<typeof translate>[0], p: SeoPost) {
+  const body = !p.locked ? (p.body ?? '').trim() : '';
+  if (body) return body.length > 5000 ? snippet(body, 5000) : body;
+  return [p.title, postDescription(lang, p)].filter(Boolean).join('\n\n');
+}
+
 const isVideo = (p: SeoPost) => p.mediaCount.video > 0;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -97,7 +107,11 @@ async function PostJsonLd({ params }: Props) {
         '@type': 'SocialMediaPosting',
         headline: p.title.slice(0, 110),
         datePublished: p.publishedAt,
-        image,
+        // Google (Форум для обсуждений) требует text, image или video. Даём всегда
+        // и текст, и картинку: у закрытого поста текст = тизер/описание, а без
+        // обложки и аватара автора берём общую картинку сайта.
+        text: postText(lang, p),
+        image: image ?? absoluteUrl('/og.jpg'),
         mainEntityOfPage: url,
       };
   return <JsonLd data={data} />;

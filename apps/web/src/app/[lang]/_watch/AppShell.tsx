@@ -297,16 +297,18 @@ function Shell({ children }: { children: ReactNode }) {
 
       <nav className={s.tabs} aria-label={t('Разделы')}>
         {/* Внизу на телефоне помещается пять вкладок: «Новое» и «История» остаются в меню. */}
-        {[...MAIN.filter((item) => item.href !== '/new'), LIBRARY[1]].map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={`${s.tab} ${isActive(item.href) ? s.tabActive : ''}`}
-          >
-            <item.icon size={22} />
-            <span>{t(item.short)}</span>
-          </Link>
-        ))}
+        {[...MAIN.filter((item) => item.href !== '/new'), LIBRARY[1]].map(
+          (item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`${s.tab} ${isActive(item.href) ? s.tabActive : ''}`}
+            >
+              <item.icon size={22} />
+              <span>{t(item.short)}</span>
+            </Link>
+          ),
+        )}
       </nav>
     </div>
   );

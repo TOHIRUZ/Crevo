@@ -88,20 +88,8 @@ model User {
   resolvedReports     Report[]             @relation("ReportResolver")
   adminActions        AdminAction[]
   pollVotes           PollVote[]
-  reviewedPayouts  Payout[]          @relation("PayoutReviewer")
-  tvLogins         TvLogin[]
-  reactions        PostReaction[]
-  comments         Comment[]
-  commentLikes     CommentLike[]
-  watchProgress    WatchProgress[]
-  watchLater       WatchLater[]
-  pushDevices      PushDevice[]
-  activityDays     ActivityDay[]
-  reports          Report[]          @relation("Reporter")
-  resolvedReports  Report[]          @relation("ReportResolver")
-  adminActions     AdminAction[]
-  liveChat         LiveChatMessage[]
-  liveViews        LiveViewer[]
+  liveChat            LiveChatMessage[]
+  liveViews           LiveViewer[]
 
   /// Пуш-уведомления о новых постах в приложении (общий выключатель).
   notifyPush Boolean @default(true)
@@ -1098,6 +1086,8 @@ model PollVote {
 
   @@id([optionId, userId])
   @@index([pollId, userId])
+}
+
 enum LiveStatus {
   scheduled
   live

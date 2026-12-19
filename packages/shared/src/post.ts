@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { MAX_MEDIA_PER_POST, mediaViewSchema } from './media.js';
+import { pollViewSchema } from './poll.js';
 
 export const postVisibilitySchema = z.enum([
   'public', // видят все, включая гостей
@@ -196,6 +197,9 @@ export const postViewSchema = z.object({
   /** Обложка от автора: приходит всем, и в закрытом посте тоже. */
   cover: mediaViewSchema.nullable(),
   stats: postStatsSchema,
+  /** Опрос в посте («что снять дальше»). У закрытого поста null, но hasPoll показывает, что он есть. */
+  poll: pollViewSchema.nullable(),
+  hasPoll: z.boolean(),
 });
 export type PostView = z.infer<typeof postViewSchema>;
 

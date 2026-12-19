@@ -571,7 +571,7 @@
   background: var(--surface-alt);
 }
 @media (max-width: 560px) {
-  .rowAction {
+  .rowAction:has(svg) {
     padding: 0 10px;
     font-size: 0;
   }

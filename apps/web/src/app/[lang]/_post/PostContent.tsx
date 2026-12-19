@@ -532,10 +532,18 @@ export function Materials({
     stage.type === 'photos'
       ? []
       : post.media.filter((m) => m.kind === 'image' && ready(m));
+  // В слайд-шоу первое аудио играет музыкой: в список его не дублируем.
+  const music =
+    stage.type === 'photos' &&
+    post.imageLayout === 'slideshow' &&
+    stage.photos.length > 1
+      ? post.media.find((m) => m.kind === 'audio' && ready(m))
+      : undefined;
   const audios = post.media.filter(
     (m) =>
       m.kind === 'audio' &&
       ready(m) &&
+      m.id !== music?.id &&
       !(stage.type === 'audio' && stage.media.id === m.id),
   );
   const files = post.media.filter((m) => m.kind === 'file');

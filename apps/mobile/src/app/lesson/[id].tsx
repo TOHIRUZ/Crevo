@@ -3,6 +3,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { LessonView } from '@crevo/shared';
+import { LessonTasks } from '../../components/LessonTasks';
 import { PostMedia } from '../../components/PostMedia';
 import { Button, Loading, Message } from '../../components/ui';
 import { type TimeEvent, VideoPlayer } from '../../components/VideoPlayer';
@@ -161,6 +162,9 @@ function Lesson({ lesson }: { lesson: LessonView }) {
         ) : null}
       </View>
       {rest.length > 0 && <PostMedia media={rest} />}
+      <View style={styles.inner}>
+        <LessonTasks lesson={lesson} onCompleted={() => setDone(true)} />
+      </View>
       <View style={styles.inner}>
         <Button
           title={t('Программа курса')}

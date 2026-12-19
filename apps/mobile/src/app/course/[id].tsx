@@ -224,6 +224,16 @@ export default function CourseScreen() {
                       {t('Пробный')}
                     </Text>
                   ) : null}
+                  {l.hasQuiz || l.hasHomework ? (
+                    <Text style={{ color: c.muted, fontSize: 12 }}>
+                      {[
+                        l.hasQuiz ? t('тест') : '',
+                        l.hasHomework ? t('ДЗ') : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </Text>
+                  ) : null}
                   {l.durationSec ? (
                     <Text style={{ color: c.muted, fontSize: 12 }}>
                       {formatDuration(l.durationSec)}

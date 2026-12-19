@@ -107,6 +107,35 @@ export function LessonScreen({ id }: { id: string }) {
           />
         </View>
       )}
+      {!lesson.locked && (lesson.hasQuiz || lesson.hasHomework) && (
+        <Focusable radius={12} scale={1} style={styles.tasks}>
+          <Text style={styles.tasksTitle}>
+            {lesson.hasQuiz && lesson.hasHomework
+              ? 'В уроке есть тест и домашнее задание'
+              : lesson.hasQuiz
+                ? 'В уроке есть тест'
+                : 'В уроке есть домашнее задание'}
+          </Text>
+          {lesson.quiz?.best && (
+            <Text style={styles.text}>
+              Тест: {lesson.quiz.best.scorePercent}%
+              {lesson.quiz.best.passed ? ' · сдан' : ' · пока не сдан'}
+            </Text>
+          )}
+          {lesson.homework && (
+            <Text style={styles.text}>
+              Задание: {lesson.homework.prompt}
+              {lesson.homework.submission
+                ? ` (${HOMEWORK_STATUS[lesson.homework.submission.status]})`
+                : ''}
+            </Text>
+          )}
+          <Text style={styles.hint}>
+            Пройти тест и сдать задание можно в приложении на телефоне или на
+            сайте crevo.uz.
+          </Text>
+        </Focusable>
+      )}
       {paragraphs.map((p, i) => (
         <Focusable key={i} radius={8} scale={1} style={{ padding: 6 }}>
           <Text style={styles.text}>{p}</Text>
@@ -116,10 +145,25 @@ export function LessonScreen({ id }: { id: string }) {
   );
 }
 
+const HOMEWORK_STATUS = {
+  submitted: 'на проверке',
+  accepted: 'принято',
+  returned: 'на доработку',
+} as const;
+
 const styles = StyleSheet.create({
   wrap: { padding: SAFE, gap: 18 },
   kicker: { color: c.muted, fontSize: 17 },
   title: { color: c.text, fontSize: 34, fontWeight: '800' },
   row: { flexDirection: 'row', gap: 16, flexWrap: 'wrap' },
   text: { color: c.text, fontSize: 20, lineHeight: 30, maxWidth: 1100 },
+  tasks: {
+    padding: 20,
+    gap: 8,
+    borderRadius: 12,
+    backgroundColor: c.surface,
+    maxWidth: 1100,
+  },
+  tasksTitle: { color: c.text, fontSize: 22, fontWeight: '700' },
+  hint: { color: c.muted, fontSize: 17 },
 });

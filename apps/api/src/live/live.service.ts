@@ -338,7 +338,7 @@ export class LiveService implements OnModuleInit {
           user: {
             select: {
               displayName: true,
-              creatorProfile: { select: { avatarUrl: true } },
+              creatorProfile: { select: { avatarUrl: true, displayName: true } },
             },
           },
         },
@@ -362,7 +362,7 @@ export class LiveService implements OnModuleInit {
       messages: messages.reverse().map((m): LiveChatMessage => ({
         id: m.id,
         userId: m.userId,
-        name: m.user.displayName,
+        name: m.user.creatorProfile?.displayName ?? m.user.displayName,
         avatarUrl: m.user.creatorProfile?.avatarUrl ?? null,
         body: m.body,
         createdAt: m.createdAt.toISOString(),
@@ -391,7 +391,7 @@ export class LiveService implements OnModuleInit {
         user: {
           select: {
             displayName: true,
-            creatorProfile: { select: { avatarUrl: true } },
+            creatorProfile: { select: { avatarUrl: true, displayName: true } },
           },
         },
       },
@@ -399,7 +399,7 @@ export class LiveService implements OnModuleInit {
     return {
       id: m.id,
       userId: m.userId,
-      name: m.user.displayName,
+      name: m.user.creatorProfile?.displayName ?? m.user.displayName,
       avatarUrl: m.user.creatorProfile?.avatarUrl ?? null,
       body: m.body,
       createdAt: m.createdAt.toISOString(),

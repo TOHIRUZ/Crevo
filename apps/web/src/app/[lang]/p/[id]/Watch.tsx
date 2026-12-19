@@ -16,6 +16,7 @@ import {
 } from '../../../../lib/api';
 import { Avatar } from '../../_site/Avatar';
 import { Comments, Reactions } from '../../_site/PostActions';
+import { PollCard } from '../../_site/Poll';
 import { ReportButton } from '../../_site/ReportButton';
 import { VideoPlayer, type TimeEvent } from '../../_site/VideoPlayer';
 import { mediaSummary } from '../../studio/format';
@@ -290,6 +291,17 @@ function Primary({
           />
         </div>
       </div>
+
+      {post.poll && (
+        <div className={s.pollGap}>
+          <PollCard key={post.poll.id} poll={post.poll} />
+        </div>
+      )}
+      {post.locked && post.hasPoll && (
+        <p className={s.pollLocked}>
+          {t('В посте опрос: голосовать могут подписчики.')}
+        </p>
+      )}
 
       <div
         className={`${s.desc} ${expanded ? '' : s.descCollapsed}`}

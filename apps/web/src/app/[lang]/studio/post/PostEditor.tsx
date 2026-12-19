@@ -12,6 +12,8 @@ import {
   MEDIA_LIMITS,
   type MediaKind,
   type MediaView,
+  type PollInput,
+  type PollView,
   type PostView,
   type PostVisibility,
   type UploadTicket,
@@ -19,6 +21,13 @@ import {
 import { api, errorText, putFile } from '../../../../lib/api';
 import f from '../../_auth/form.module.css';
 import { useMe } from '../../_auth/useMe';
+import {
+  PollCard,
+  PollFields,
+  type PollDraft,
+  emptyPollDraft,
+  pollDraftInput,
+} from '../../_site/Poll';
 import { parseSum } from '../earnings/status';
 import s from '../studio.module.css';
 
@@ -66,6 +75,18 @@ function duration(sec: number | null) {
  * Next сохраняет состояние страниц при переходах туда и обратно, поэтому после сохранения
  * форму пересоздаём (новый key), иначе «Новый пост» открылся бы с прошлым текстом.
  */
+/** Опрос не меняли: не пересоздаём его при сохранении поста. */
+function samePoll(saved: PollView | null, input: PollInput) {
+  if (!saved) return false;
+  return (
+    saved.question === input.question &&
+    saved.multiple === input.multiple &&
+    (saved.closesAt ? new Date(saved.closesAt).getTime() : null) ===
+      (input.closesAt ? input.closesAt.getTime() : null) &&
+    saved.options.map((o) => o.text).join('\n') === input.options.join('\n')
+  );
+}
+
 export function PostEditor() {
   const router = useRouter();
   const postId = useSearchParams().get('id');
@@ -113,6 +134,11 @@ function Editor({
   const coverInput = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Опрос в посте: «что снять дальше». С голосами вопрос и варианты уже не меняются.
+  const [withPoll, setWithPoll] = useState(false);
+  const [pollDraft, setPollDraft] = useState<PollDraft>(emptyPollDraft);
+  const [savedPoll, setSavedPoll] = useState<PollView | null>(null);
+  const pollFrozen = Boolean(savedPoll?.voters);
   const [error, setError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
@@ -178,6 +204,16 @@ function Editor({
         attached.current = new Set(p.media.map((m) => m.id));
         savedCoverId.current = p.cover?.id ?? null;
         setCover(p.cover ? { media: p.cover } : null);
+        if (p.poll) {
+          setWithPoll(true);
+          setSavedPoll(p.poll);
+          setPollDraft({
+            question: p.poll.question,
+            options: p.poll.options.map((o) => o.text),
+            multiple: p.poll.multiple,
+            closesAt: p.poll.closesAt ? toLocalInput(p.poll.closesAt) : '',
+          });
+        }
         setItems(p.media.map((m) => ({ key: m.id, kind: m.kind, media: m })));
         for (const m of p.media)
           if (m.status === 'processing') void pollVideo(m.id, m.id);
@@ -347,6 +383,10 @@ function Editor({
       return setError(
         t('Время публикации уже прошло. Выберите время в будущем.'),
       );
+    const pollInput =
+      withPoll && !pollFrozen ? pollDraftInput(pollDraft) : null;
+    if (withPoll && !pollFrozen && !pollInput)
+      return setError(t('В опросе нужен вопрос и хотя бы два варианта.'));
     const mediaIds = items
       .filter((it) => it.media && it.media.status !== 'errored' && !it.error)
       .map((it) => it.media!.id);
@@ -372,11 +412,22 @@ function Editor({
     };
     setBusy(true);
     try {
-      await api<PostView>(postId ? `/posts/${postId}` : '/posts', {
-        method: postId ? 'PATCH' : 'POST',
-        auth: true,
-        body: payload,
-      });
+      const saved = await api<PostView>(
+        postId ? `/posts/${postId}` : '/posts',
+        {
+          method: postId ? 'PATCH' : 'POST',
+          auth: true,
+          body: payload,
+        },
+      );
+      if (pollInput && !samePoll(savedPoll, pollInput))
+        await api(`/posts/${saved.id}/poll`, {
+          method: 'PUT',
+          auth: true,
+          body: pollInput,
+        });
+      else if (!withPoll && savedPoll)
+        await api(`/posts/${saved.id}/poll`, { method: 'DELETE', auth: true });
       onDone();
     } catch (err) {
       setError(errorText(err));
@@ -608,6 +659,32 @@ function Editor({
             e.target.value = '';
           }}
         />
+      </section>
+
+      <section className={s.section}>
+        <h2 className={s.sectionTitle}>{t('Опрос')}</h2>
+        {pollFrozen && savedPoll ? (
+          <>
+            <p className={f.muted}>
+              {t('За опрос уже голосуют: вопрос и варианты изменить нельзя.')}
+            </p>
+            <PollCard poll={savedPoll} />
+          </>
+        ) : (
+          <>
+            <label className={f.check}>
+              <input
+                type="checkbox"
+                checked={withPoll}
+                onChange={(e) => setWithPoll(e.target.checked)}
+              />
+              {t('Добавить опрос: спросите подписчиков, что снять дальше')}
+            </label>
+            {withPoll && (
+              <PollFields value={pollDraft} onChange={setPollDraft} />
+            )}
+          </>
+        )}
       </section>
 
       <section className={s.section}>

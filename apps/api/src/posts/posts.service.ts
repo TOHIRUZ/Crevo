@@ -3,6 +3,7 @@ import {
   type CreatePostInput,
   type MediaView,
   type PostKindFilter,
+  type PollView,
   type PostStats,
   type PostView,
   type UpdatePostInput,
@@ -22,6 +23,7 @@ import type { Media, Prisma } from '../generated/prisma/client.js';
 import { MediaService } from '../media/media.service.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { loadPostPolls } from '../polls/polls.service.js';
 
 export const postInclude = {
   minTier: { select: { id: true, title: true, level: true } },
@@ -56,8 +58,9 @@ export async function toPostView<P extends PostRow>(
   sub: SubscriptionForAccess | null,
   now: Date,
   signMedia: (media: P['media']) => Promise<MediaView[]>,
-  stats: PostStats = EMPTY_STATS,
+  loaded: LoadedPostStats = EMPTY_STATS,
 ): Promise<PostView> {
+  const { poll, ...stats } = loaded;
   const access = canViewPost(
     viewer,
     {
@@ -93,8 +96,13 @@ export async function toPostView<P extends PostRow>(
       ? ((await signMedia([post.cover] as P['media']))[0] ?? null)
       : null,
     stats,
+    poll: access.allowed ? (poll ?? null) : null,
+    hasPoll: Boolean(poll),
   };
 }
+
+/** Счётчики поста и его опрос (опрос отдаётся только тем, кому открыт пост). */
+export type LoadedPostStats = PostStats & { poll?: PollView };
 
 const EMPTY_STATS: PostStats = {
   likes: 0,
@@ -115,12 +123,13 @@ export async function loadPostStats(
   db: PrismaService,
   postIds: string[],
   viewer: Viewer | null,
-): Promise<Map<string, PostStats>> {
-  const result = new Map<string, PostStats>(
+  withPolls = true,
+): Promise<Map<string, LoadedPostStats>> {
+  const result = new Map<string, LoadedPostStats>(
     postIds.map((id) => [id, { ...EMPTY_STATS }]),
   );
   if (postIds.length === 0) return result;
-  const [reactions, comments, mine, views, progress, later, bought] =
+  const [reactions, comments, mine, views, progress, later, bought, polls] =
     await Promise.all([
       db.postReaction.groupBy({
         by: ['postId', 'value'],
@@ -166,7 +175,11 @@ export async function loadPostStats(
             select: { postId: true },
           })
         : [],
+      withPolls
+        ? loadPostPolls(db, postIds, viewer)
+        : new Map<string, PollView>(),
     ]);
+  for (const [postId, poll] of polls) result.get(postId)!.poll = poll;
   for (const r of reactions) {
     const s = result.get(r.postId)!;
     if (r.value === 'like') s.likes = r._count._all;

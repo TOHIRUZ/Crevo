@@ -9,9 +9,10 @@ import {
 } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { CourseDetail } from '@crevo/shared';
+import type { CourseDetail, PollView } from '@crevo/shared';
 import { Avatar } from '../../components/Avatar';
 import { lessonsText } from '../../components/CourseCard';
+import { PollCard } from '../../components/Poll';
 import { Button, Loading, Message } from '../../components/ui';
 import { api, ApiRequestError, errorText } from '../../lib/api';
 import { coverColor, formatDuration } from '../../lib/format';
@@ -26,6 +27,7 @@ export default function CourseScreen() {
   const c = useColors();
   const [course, setCourse] = useState<CourseDetail | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [polls, setPolls] = useState<PollView[]>([]);
 
   // Обновляем при возвращении с урока: прогресс мог измениться.
   useFocusEffect(
@@ -34,6 +36,10 @@ export default function CourseScreen() {
       api<CourseDetail>(`/courses/${encodeURIComponent(id)}`)
         .then(setCourse)
         .catch(setError);
+      // Опросы автора для учеников; без доступа к курсу список пустой.
+      api<{ items: PollView[] }>(`/courses/${encodeURIComponent(id)}/polls`)
+        .then((r) => setPolls(r.items))
+        .catch(() => setPolls([]));
     }, [id]),
   );
 
@@ -162,6 +168,17 @@ export default function CourseScreen() {
             {course.description}
           </Text>
         ) : null}
+
+        {polls.length > 0 && (
+          <>
+            <Text style={[styles.h2, { color: c.text }]}>{t('Опросы')}</Text>
+            <View style={{ gap: 12 }}>
+              {polls.map((poll) => (
+                <PollCard key={poll.id} poll={poll} />
+              ))}
+            </View>
+          </>
+        )}
 
         <Text style={[styles.h2, { color: c.text }]}>
           {t('Программа курса')}

@@ -12,6 +12,7 @@ import {
 } from '../../../../lib/api';
 import { useT } from '../../../../lib/i18n';
 import { Avatar } from '../../_site/Avatar';
+import { CoursePolls } from '../../_course/CoursePolls';
 import { formatDuration } from '../../_watch/format';
 import { LockIcon } from '../../_watch/icons';
 import { useSignedIn } from '../../_watch/session';
@@ -257,6 +258,8 @@ function Screen({ id }: { id: string }) {
           <div className={s.description}>{course.description}</div>
         </section>
       )}
+
+      {!course.locked && <CoursePolls courseId={course.id} />}
 
       <section className={s.section}>
         <h2 className={s.h2}>{t('Программа курса')}</h2>

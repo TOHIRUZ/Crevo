@@ -492,3 +492,12 @@
     rgba(13, 8, 26, 0.7)
   );
 }
+
+.pollGap {
+  margin: 14px 0;
+}
+.pollLocked {
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: 14px;
+}

@@ -19,6 +19,7 @@ export type Route =
   | { name: 'home'; tab?: HomeTab }
   | { name: 'creator'; handle: string }
   | { name: 'post'; id: string }
+  | { name: 'live'; id: string }
   | {
       name: 'player';
       media: MediaView;

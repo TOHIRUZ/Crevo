@@ -12,6 +12,7 @@ import {
   type NotificationSettings,
   type PostPushData,
   type PushPlatform,
+  type LivePushData,
   type ReplyPushData,
 } from '@crevo/shared';
 import { notFound } from '../common/errors.js';
@@ -189,6 +190,67 @@ export class NotificationsService
       );
     const pushed = await this.sendAll(messages);
     return { postId, status: 'sent', push: pushed };
+  }
+
+  /**
+   * Автор вышел в эфир: пуш тем же подписчикам, что и о новых постах (колокольчик + общий выключатель).
+   * LiveStream.notifiedAt не даёт разослать дважды (переподключение OBS, второй экземпляр API).
+   */
+  async dispatchLive(liveId: string, now = new Date()) {
+    const claimed = await this.db.liveStream.updateMany({
+      where: { id: liveId, notifiedAt: null, status: 'live', hiddenAt: null },
+      data: { notifiedAt: now },
+    });
+    if (claimed.count === 0) return 0;
+    const live = await this.db.liveStream.findUniqueOrThrow({
+      where: { id: liveId },
+      include: { creator: true },
+    });
+    if (live.creator.deletedAt) return 0;
+    const subs = await this.db.subscription.findMany({
+      where: {
+        creatorId: live.creatorId,
+        notify: true,
+        status: { not: 'expired' },
+        subscriber: {
+          deletedAt: null,
+          notifyPush: true,
+          id: { not: live.creator.userId },
+        },
+      },
+      include: {
+        subscriber: {
+          select: { pushDevices: { select: { token: true, lang: true } } },
+        },
+      },
+    });
+    const data: LivePushData = { type: 'live', liveId };
+    return this.sendAll(
+      subs
+        .filter((s) => isSubscriptionEntitled({ ...s, tierLevel: 0 }, now))
+        .flatMap((s) =>
+          s.subscriber.pushDevices.map((d) => ({
+            to: d.token,
+            title: cut(
+              translate(
+                asLang(d.lang),
+                '{0} в прямом эфире',
+                live.creator.displayName,
+              ),
+            ),
+            body: cut(live.title),
+            data,
+            sound: 'default' as const,
+            channelId: 'new-posts',
+          })),
+        ),
+    );
+  }
+
+  liveSoon(liveId: string) {
+    void this.dispatchLive(liveId).catch((err: unknown) =>
+      this.log.error(`Пуш об эфире ${liveId}: ${String(err)}`),
+    );
   }
 
   /** Пуш тому, кому ответили на комментарий. Колокольчики авторов тут ни при чём, только общий выключатель. */

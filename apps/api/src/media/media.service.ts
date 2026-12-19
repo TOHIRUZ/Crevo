@@ -49,8 +49,14 @@ export interface MuxEvent {
     resolution?: string;
     name?: string;
     status?: string;
+    /** У ассета-записи эфира и событий эфира. */
+    live_stream_id?: string;
+    stream_key?: string;
   };
 }
+
+/** Обработчик событий прямых эфиров (LiveService). true: событие его, MediaService его не трогает. */
+export type LiveMuxHandler = (event: MuxEvent) => Promise<boolean>;
 
 @Injectable()
 export class MediaService {
@@ -65,6 +71,12 @@ export class MediaService {
 
   private get mux(): MuxVideoProvider | null {
     return this.video.kind === 'mux' ? this.video : null;
+  }
+
+  /** Эфиры приходят в тот же вебхук Mux. LiveService регистрируется здесь при старте. */
+  private liveHandler: LiveMuxHandler | null = null;
+  setLiveHandler(handler: LiveMuxHandler) {
+    this.liveHandler = handler;
   }
 
   /** Шаг 1: автор просит место для файла и получает ссылку для PUT. */
@@ -336,6 +348,8 @@ export class MediaService {
   }
 
   async handleMuxEvent(event: MuxEvent) {
+    // Записи эфиров и события эфиров разбирает LiveService (иначе ассет записи удалился бы как «ничей»).
+    if (this.liveHandler && (await this.liveHandler(event))) return;
     const d = event.data;
     switch (event.type) {
       case 'video.upload.asset_created':

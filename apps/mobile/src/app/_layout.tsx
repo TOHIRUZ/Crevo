@@ -55,6 +55,7 @@ function Routes() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="c/[handle]" options={{ title: '' }} />
           <Stack.Screen name="post/[id]" options={{ title: '' }} />
+          <Stack.Screen name="live/[id]" options={{ title: '' }} />
           <Stack.Screen name="search" options={{ title: t('Поиск') }} />
           <Stack.Screen name="library/[list]" options={{ title: '' }} />
           <Stack.Screen name="downloads" options={{ title: t('Скачанные') }} />

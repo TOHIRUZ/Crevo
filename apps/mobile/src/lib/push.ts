@@ -5,7 +5,7 @@ import * as Notifications from 'expo-notifications';
 import { router } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
-import type { PostPushData, ReplyPushData } from '@crevo/shared';
+import type { LivePushData, PostPushData, ReplyPushData } from '@crevo/shared';
 import { api } from './api';
 import { currentLang } from './i18n';
 
@@ -97,9 +97,11 @@ export function useOpenFromPush(enabled: boolean) {
     if (handled.current === id) return;
     handled.current = id;
     const data = response.notification.request.content.data as
-      Partial<PostPushData> | undefined;
+      Partial<PostPushData> | Partial<LivePushData> | undefined;
     if (data?.type === 'new_post' && data.postId) {
       router.push(`/post/${data.postId}`);
+    } else if (data?.type === 'live' && data.liveId) {
+      router.push(`/live/${data.liveId}`);
     }
   }, [enabled, response]);
 }

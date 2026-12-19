@@ -82,6 +82,8 @@ model User {
   reports          Report[]          @relation("Reporter")
   resolvedReports  Report[]          @relation("ReportResolver")
   adminActions     AdminAction[]
+  liveChat         LiveChatMessage[]
+  liveViews        LiveViewer[]
 
   /// Пуш-уведомления о новых постах в приложении (общий выключатель).
   notifyPush Boolean @default(true)
@@ -113,6 +115,7 @@ model CreatorProfile {
   subEvents     SubscriptionEvent[]
   promoCodes    PromoCode[]
   reports       Report[]
+  liveStreams   LiveStream[]
 }
 
 /// Ежемесячный тариф автора. level задаёт иерархию: подписка уровня N открывает посты уровней <= N.
@@ -137,6 +140,7 @@ model Tier {
   subscriptions Subscription[]
   posts         Post[]
   payments      Payment[]
+  liveStreams   LiveStream[]
 
   @@unique([creatorId, level])
 }
@@ -218,6 +222,8 @@ model Post {
   purchases     PostPurchase[]
   payments      Payment[]
   reports       Report[]
+  /// Запись эфира, из которой сделан этот пост.
+  recordingOf   LiveStream?
 
   @@index([creatorId, publishedAt])
   @@index([notifiedAt, publishedAt])
@@ -781,4 +787,75 @@ model AdminAction {
 
   @@index([createdAt])
   @@index([targetType, targetId])
+}
+
+enum LiveStatus {
+  scheduled
+  live
+  ended
+}
+
+/// Прямой эфир автора. Доступ по тем же правилам, что у постов (visibility, minTier).
+model LiveStream {
+  id              String         @id @default(cuid())
+  creatorId       String
+  creator         CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  title           String
+  description     String         @default("")
+  visibility      PostVisibility @default(subscribers)
+  minTierId       String?
+  minTier         Tier?          @relation(fields: [minTierId], references: [id])
+  status          LiveStatus     @default(scheduled)
+  /// Анонс: когда автор собирается начать. Эфир начинается, когда пришёл сигнал.
+  scheduledAt     DateTime?
+  startedAt       DateTime?
+  endedAt         DateTime?
+  /// Сохранить запись постом, когда эфир закончится.
+  saveRecording   Boolean        @default(true)
+  /// Пост с записью (появляется после конца эфира, когда Mux подготовил видео).
+  recordingPostId String?        @unique
+  recordingPost   Post?          @relation(fields: [recordingPostId], references: [id], onDelete: SetNull)
+  /// Mux Live Stream: id, ключ трансляции (секрет автора) и подписанный playback id.
+  muxLiveStreamId String?        @unique
+  streamKey       String?
+  muxPlaybackId   String?
+  /// Подписчикам разослали пуш о начале эфира.
+  notifiedAt      DateTime?
+  /// Скрыт админом.
+  hiddenAt        DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  chat    LiveChatMessage[]
+  viewers LiveViewer[]
+
+  @@index([status, startedAt])
+  @@index([creatorId, createdAt])
+}
+
+model LiveChatMessage {
+  id        String     @id @default(cuid())
+  liveId    String
+  live      LiveStream @relation(fields: [liveId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  body      String
+  /// Удалено автором эфира, автором сообщения или админом.
+  deletedAt DateTime?
+  createdAt DateTime   @default(now())
+
+  @@index([liveId, createdAt])
+}
+
+/// Кто смотрит эфир: клиент отмечается раз в ~20 секунд. Счётчик «смотрят сейчас» и аналитика.
+model LiveViewer {
+  liveId     String
+  live       LiveStream @relation(fields: [liveId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firstSeen  DateTime   @default(now())
+  lastSeenAt DateTime   @default(now())
+
+  @@id([liveId, userId])
+  @@index([liveId, lastSeenAt])
 }

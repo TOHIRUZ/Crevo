@@ -19,6 +19,7 @@ import {
   CloseIcon,
   HistoryIcon,
   HomeIcon,
+  LiveIcon,
   MenuIcon,
   PlusIcon,
   ResumeIcon,
@@ -36,6 +37,7 @@ const MAIN = [
   { href: '/browse', label: 'Главная', short: 'Главная', icon: HomeIcon },
   { href: '/new', label: 'Новое', short: 'Новое', icon: SparkIcon },
   { href: '/feed', label: 'Подписки', short: 'Подписки', icon: SubsIcon },
+  { href: '/live', label: 'Прямые эфиры', short: 'Эфиры', icon: LiveIcon },
 ];
 const LIBRARY = [
   {
@@ -251,7 +253,7 @@ function Shell({ children }: { children: ReactNode }) {
       <div className={s.body}>
         <aside className={s.side}>{nav}</aside>
         <aside className={s.rail} aria-label={t('Разделы')}>
-          {[...MAIN, ...LIBRARY.slice(1)].map((item) => (
+          {[...MAIN, LIBRARY[1]].map((item) => (
             <Link
               key={item.href}
               href={item.href}
@@ -289,7 +291,7 @@ function Shell({ children }: { children: ReactNode }) {
       </div>
 
       <nav className={s.tabs} aria-label={t('Разделы')}>
-        {[...MAIN, ...LIBRARY.slice(1)].map((item) => (
+        {[...MAIN, LIBRARY[1]].map((item) => (
           <Link
             key={item.href}
             href={item.href}

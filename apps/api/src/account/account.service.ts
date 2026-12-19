@@ -100,6 +100,7 @@ export class AccountService {
       await tx.postReaction.deleteMany({ where: { userId: user.id } });
       await tx.watchProgress.deleteMany({ where: { userId: user.id } });
       await tx.watchLater.deleteMany({ where: { userId: user.id } });
+      await tx.lessonProgress.deleteMany({ where: { userId: user.id } });
       await tx.pushDevice.deleteMany({ where: { userId: user.id } });
 
       if (profile) {
@@ -109,6 +110,7 @@ export class AccountService {
         });
         await tx.media.deleteMany({ where: { creatorId: profile.id } });
         await tx.post.deleteMany({ where: { creatorId: profile.id } });
+        await tx.course.deleteMany({ where: { creatorId: profile.id } });
         await tx.tier.updateMany({
           where: { creatorId: profile.id },
           data: { isArchived: true },

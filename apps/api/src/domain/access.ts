@@ -2,6 +2,8 @@
 // (лента, выдача медиа и лицензий DRM, пуш-уведомления).
 import type {
   AccessReason,
+  CourseAccess,
+  CourseAccessReason,
   PostVisibility,
   Role,
   SubscriptionStatus,
@@ -81,6 +83,60 @@ export function canViewPost(
     }
   }
   return { allowed: true, reason: 'subscribed' };
+}
+
+export interface CourseForAccess {
+  creatorId: string;
+  access: CourseAccess;
+  /** Уровень минимального тарифа, для access = tier. */
+  minTierLevel?: number | null;
+  /** Зритель купил курс: доступ навсегда. */
+  purchased?: boolean;
+}
+
+export interface CourseAccessDecision {
+  allowed: boolean;
+  reason: CourseAccessReason;
+}
+
+/**
+ * Доступ к курсу целиком (ко всем урокам). Пробные уроки открыты всем отдельно, см. canViewLesson.
+ * subscribers и tier работают как у постов; paid открывается только покупкой.
+ */
+export function canViewCourse(
+  viewer: Viewer | null,
+  course: CourseForAccess,
+  subscription: SubscriptionForAccess | null,
+  now: Date = new Date(),
+): CourseAccessDecision {
+  if (course.access === 'free') return { allowed: true, reason: 'public' };
+  if (!viewer) return { allowed: false, reason: 'login_required' };
+  if (viewer.role === 'admin') return { allowed: true, reason: 'admin' };
+  if (viewer.creatorProfileId && viewer.creatorProfileId === course.creatorId)
+    return { allowed: true, reason: 'owner' };
+  if (course.purchased) return { allowed: true, reason: 'purchased' };
+  if (course.access === 'paid')
+    return { allowed: false, reason: 'purchase_required' };
+  return canViewPost(
+    viewer,
+    {
+      creatorId: course.creatorId,
+      visibility: course.access,
+      minTierLevel: course.minTierLevel,
+    },
+    subscription,
+    now,
+  );
+}
+
+/** Урок: пробный открыт всем, остальные по доступу к курсу. */
+export function canViewLesson(
+  lesson: { isPreview: boolean },
+  course: CourseAccessDecision,
+): CourseAccessDecision {
+  if (course.allowed) return course;
+  if (lesson.isPreview) return { allowed: true, reason: 'preview' };
+  return course;
 }
 
 /** Сколько скачанное видео живёт в приложении без проверки на сервере. */

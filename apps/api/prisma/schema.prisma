@@ -67,6 +67,8 @@ model User {
   subscriptions    Subscription[]
   promoRedemptions PromoRedemption[]
   postPurchases    PostPurchase[]
+  coursePurchases  CoursePurchase[]
+  lessonProgress   LessonProgress[]
   paymentMethods   PaymentMethod[]
   payments         Payment[]
   /// Заявки на выплату, которые этот админ рассмотрел.
@@ -113,6 +115,7 @@ model CreatorProfile {
   subEvents     SubscriptionEvent[]
   promoCodes    PromoCode[]
   reports       Report[]
+  courses       Course[]
 }
 
 /// Ежемесячный тариф автора. level задаёт иерархию: подписка уровня N открывает посты уровней <= N.
@@ -137,6 +140,7 @@ model Tier {
   subscriptions Subscription[]
   posts         Post[]
   payments      Payment[]
+  courses       Course[]
 
   @@unique([creatorId, level])
 }
@@ -246,6 +250,11 @@ model Media {
   post                 Post?          @relation("PostMedia", fields: [postId], references: [id], onDelete: SetNull)
   /// Пост, у которого этот файл обложка.
   coverOf              Post?          @relation("PostCover")
+  /// Урок курса, к которому прикреплён файл (тогда postId пустой).
+  lessonId             String?
+  lesson               CourseLesson?  @relation("LessonMedia", fields: [lessonId], references: [id], onDelete: SetNull)
+  /// Курс, у которого этот файл обложка.
+  courseCoverOf        Course?        @relation("CourseCover")
   /// Порядок в посте.
   position             Int            @default(0)
   kind                 MediaKind
@@ -267,6 +276,7 @@ model Media {
   updatedAt            DateTime       @updatedAt
 
   @@index([postId, position])
+  @@index([lessonId, position])
   @@index([creatorId, createdAt])
 }
 
@@ -281,6 +291,7 @@ enum PaymentKind {
   renewal // ежемесячное продление
   donation // разовая поддержка автора (только сайт)
   post_purchase // покупка отдельного поста (только сайт)
+  course_purchase // покупка онлайн-курса (только сайт)
 }
 
 /// Привязанная карта. Номер карты не храним: только токен провайдера и маску.
@@ -321,6 +332,9 @@ model Payment {
   /// Купленный пост (kind = post_purchase).
   postId            String?
   post              Post?            @relation(fields: [postId], references: [id], onDelete: SetNull)
+  /// Купленный курс (kind = course_purchase).
+  courseId          String?
+  course            Course?          @relation(fields: [courseId], references: [id], onDelete: SetNull)
   /// Сообщение автору к донату.
   message           String?
   /// Для первого платежа заполняется после успешной оплаты.
@@ -781,4 +795,120 @@ model AdminAction {
 
   @@index([createdAt])
   @@index([targetType, targetId])
+}
+
+// ---------- Онлайн-курсы ----------
+
+/// Кому открыт курс. Купить курс можно при любом доступе, кроме free, если у курса есть цена.
+enum CourseAccess {
+  free // всем, даже гостям
+  paid // только купившим (разовая оплата на сайте)
+  subscribers // любая действующая подписка на автора (или покупка)
+  tier // подписка уровня minTier или выше (или покупка)
+}
+
+/**
+ * Онлайн-курс автора: модули с уроками по порядку. Уроки с отметкой isPreview открыты всем
+ * как пробные. Прогресс ученика: LessonProgress.
+ */
+model Course {
+  id           String         @id @default(cuid())
+  creatorId    String
+  creator      CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  title        String
+  /// Описание: видно всем, даже без доступа.
+  description  String         @default("")
+  access       CourseAccess   @default(paid)
+  minTierId    String?
+  minTier      Tier?          @relation(fields: [minTierId], references: [id])
+  /// Цена покупки навсегда, в тийинах; null = не продаётся (обязательна для access = paid).
+  priceTiyin   Int?
+  coverMediaId String?        @unique
+  cover        Media?         @relation("CourseCover", fields: [coverMediaId], references: [id], onDelete: SetNull)
+  /// Черновик видит только автор. Новый курс создаётся черновиком.
+  draft        Boolean        @default(true)
+  /// Когда впервые опубликован: по нему сортируем каталог.
+  publishedAt  DateTime?
+  /// Скрыт админом (модерация).
+  hiddenAt     DateTime?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  modules   CourseModule[]
+  lessons   CourseLesson[]
+  purchases CoursePurchase[]
+  payments  Payment[]
+  progress  LessonProgress[]
+
+  @@index([creatorId, createdAt])
+  @@index([draft, publishedAt])
+}
+
+/// Модуль (раздел) курса.
+model CourseModule {
+  id        String   @id @default(cuid())
+  courseId  String
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  title     String
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  lessons CourseLesson[]
+
+  @@index([courseId, position])
+}
+
+/// Урок: текст и файлы (видео, фото), как у поста.
+model CourseLesson {
+  id        String       @id @default(cuid())
+  courseId  String
+  course    Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  moduleId  String
+  module    CourseModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  title     String
+  body      String       @default("")
+  position  Int          @default(0)
+  /// Пробный урок: открыт всем, даже без покупки и подписки.
+  isPreview Boolean      @default(false)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  media    Media[]          @relation("LessonMedia")
+  progress LessonProgress[]
+
+  @@index([moduleId, position])
+  @@index([courseId])
+}
+
+/// Купленный курс: доступ навсегда, независимо от подписки.
+model CoursePurchase {
+  courseId  String
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  paymentId String   @unique
+  createdAt DateTime @default(now())
+
+  @@id([courseId, userId])
+  @@index([userId, createdAt])
+}
+
+/// Прогресс ученика по уроку: где остановился в видео и пройден ли урок.
+model LessonProgress {
+  userId      String
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lessonId    String
+  lesson      CourseLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  courseId    String
+  course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  positionSec Float        @default(0)
+  durationSec Float?
+  /// Урок пройден: досмотрел видео или отметил вручную.
+  completedAt DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@id([userId, lessonId])
+  @@index([userId, courseId, updatedAt])
+  @@index([courseId])
 }

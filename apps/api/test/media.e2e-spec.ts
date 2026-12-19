@@ -6,6 +6,7 @@ import type { App } from 'supertest/types.js';
 import { mediaViewSchema, postViewSchema } from '@crevo/shared';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { truncate } from './truncate.js';
 import { MuxVideoProvider, VIDEO_PROVIDER } from '../src/media/video.js';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', {
@@ -71,7 +72,8 @@ afterAll(async () => {
   await muxApp.close();
 });
 beforeEach(async () => {
-  await db.$executeRawUnsafe(
+  await truncate(
+    db,
     'TRUNCATE "Media", "Post", "Subscription", "Tier", "CreatorProfile", "User" RESTART IDENTITY CASCADE',
   );
   muxCalls.length = 0;

@@ -5,6 +5,7 @@ import type { App } from 'supertest/types.js';
 import { mediaViewSchema, postViewSchema } from '@crevo/shared';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { truncate } from './truncate.js';
 
 let app: INestApplication<App>;
 let db: PrismaService;
@@ -20,7 +21,8 @@ afterAll(async () => {
   await app.close();
 });
 beforeEach(async () => {
-  await db.$executeRawUnsafe(
+  await truncate(
+    db,
     'TRUNCATE "Media", "Post", "PostEmbed", "Subscription", "Tier", "CreatorProfile", "User" RESTART IDENTITY CASCADE',
   );
 });

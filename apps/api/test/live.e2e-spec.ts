@@ -14,6 +14,7 @@ import {
   type PushTicket,
 } from '../src/notifications/push.sender.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { truncate } from './truncate.js';
 
 class FakePush implements PushSender {
   sent: PushMessage[] = [];
@@ -90,7 +91,8 @@ afterAll(async () => {
   await muxApp.close();
 });
 beforeEach(async () => {
-  await db.$executeRawUnsafe(
+  await truncate(
+    db,
     'TRUNCATE "LiveChatMessage", "LiveViewer", "LiveStream", "PushDevice", "Media", "Post", "Subscription", "Tier", "CreatorProfile", "User" RESTART IDENTITY CASCADE',
   );
   muxCalls.length = 0;

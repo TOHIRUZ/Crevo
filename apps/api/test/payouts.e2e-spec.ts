@@ -10,6 +10,7 @@ import { FakePayoutProvider } from '../src/payouts/fake.provider.js';
 import { PayoutsService } from '../src/payouts/payouts.service.js';
 import { PAYOUT_PROVIDER } from '../src/payouts/provider.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { truncate } from './truncate.js';
 import { SubscriptionsService } from '../src/subscriptions/subscriptions.service.js';
 
 const payme = new FakeCardGateway('payme');
@@ -43,7 +44,8 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await db.$executeRawUnsafe(
+  await truncate(
+    db,
     'TRUNCATE "LedgerEntry", "Payout", "PayoutCard", "Payment", "PaymentMethod", "Post", "Subscription", "Tier", "CreatorProfile", "User" RESTART IDENTITY CASCADE',
   );
   provider.sent.length = 0;

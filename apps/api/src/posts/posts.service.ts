@@ -18,14 +18,21 @@ import {
   isSubscriptionEntitled,
 } from '../domain/access.js';
 import { requireCreator } from '../creators/creators.service.js';
-import type { Media, Prisma } from '../generated/prisma/client.js';
+import type {
+  ImageLayout,
+  Media,
+  PostEmbed,
+  Prisma,
+} from '../generated/prisma/client.js';
 import { MediaService } from '../media/media.service.js';
+import { embedView, parseEmbeds, replaceEmbeds } from './embeds.js';
 import { NotificationsService } from '../notifications/notifications.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 export const postInclude = {
   minTier: { select: { id: true, title: true, level: true } },
   media: { orderBy: { position: 'asc' } },
+  embeds: { orderBy: { position: 'asc' } },
   cover: true,
 } as const;
 
@@ -43,7 +50,12 @@ type PostRow = {
   priceTiyin?: number | null;
   /** Обложка: тот же тип файла, что и в media. */
   cover?: unknown;
+  embeds?: PostEmbed[];
+  imageLayout?: ImageLayout;
+  slideSec?: number;
 };
+
+const isVideoEmbed = (e: PostEmbed) => e.provider !== 'link';
 
 /**
  * Закрытый пост отдаём без body и media, но с заголовком, превью, счётчиком вложений
@@ -82,10 +94,17 @@ export async function toPostView<P extends PostRow>(
     draft: post.draft,
     body: access.allowed ? post.body : null,
     media: access.allowed ? await signMedia(post.media) : [],
+    embeds: access.allowed ? (post.embeds ?? []).map(embedView) : [],
     mediaCount: {
       image: post.media.filter((m) => m.kind === 'image').length,
       video: post.media.filter((m) => m.kind === 'video').length,
+      audio: post.media.filter((m) => m.kind === 'audio').length,
+      file: post.media.filter((m) => m.kind === 'file').length,
+      embed: (post.embeds ?? []).filter(isVideoEmbed).length,
+      link: (post.embeds ?? []).filter((e) => !isVideoEmbed(e)).length,
     },
+    imageLayout: post.imageLayout ?? 'gallery',
+    slideSec: post.slideSec ?? 5,
     videoDurationSec:
       post.media.find((m) => m.kind === 'video')?.durationSec ?? null,
     // Обложку автор выкладывает для всех: подписываем ссылку и без доступа к посту.
@@ -221,12 +240,14 @@ export class PostsService {
   async create(viewer: Viewer, input: CreatePostInput) {
     const creatorId = requireCreator(viewer);
     await this.assertOwnTier(creatorId, input.minTierId);
-    const { mediaIds, coverMediaId, ...data } = input;
+    const { mediaIds, coverMediaId, embeds: embedsInput, ...data } = input;
+    const embeds = parseEmbeds(embedsInput);
     const post = await this.db.$transaction(async (tx) => {
       const created = await tx.post.create({
         data: { ...data, minTierId: data.minTierId ?? null, creatorId },
       });
       await this.media.attach(tx, creatorId, created.id, mediaIds);
+      await replaceEmbeds(tx, created.id, embeds);
       if (coverMediaId)
         await this.media.setCover(tx, creatorId, created.id, coverMediaId);
       return created;
@@ -259,12 +280,14 @@ export class PostsService {
       );
     }
     await this.assertOwnTier(post.creatorId, merged.minTierId);
-    const { mediaIds, coverMediaId, ...data } = input;
+    const { mediaIds, coverMediaId, embeds: embedsInput, ...data } = input;
+    const embeds = embedsInput && parseEmbeds(embedsInput);
     const dropped = await this.db.$transaction(async (tx) => {
       await tx.post.update({
         where: { id: post.id },
         data: { ...data, minTierId: merged.minTierId ?? null },
       });
+      if (embeds) await replaceEmbeds(tx, post.id, embeds);
       const media = mediaIds
         ? await this.media.attach(tx, post.creatorId, post.id, mediaIds)
         : [];
@@ -454,14 +477,30 @@ export class PostsService {
 
   static kindFilter(kind?: PostKindFilter): Prisma.PostWhereInput {
     switch (kind) {
+      // Видео: загруженное или по ссылке (YouTube, Vimeo, Rutube).
       case 'video':
-        return { media: { some: { kind: 'video' } } };
+        return {
+          OR: [
+            { media: { some: { kind: 'video' } } },
+            { embeds: { some: { provider: { not: 'link' } } } },
+          ],
+        };
       case 'photo':
         return {
           media: { some: { kind: 'image' }, none: { kind: 'video' } },
+          embeds: { none: { provider: { not: 'link' } } },
+        };
+      // Аудио: подкасты и музыка без видео.
+      case 'audio':
+        return {
+          media: { some: { kind: 'audio' }, none: { kind: 'video' } },
+          embeds: { none: { provider: { not: 'link' } } },
         };
       case 'text':
-        return { media: { none: {} } };
+        return {
+          media: { none: { kind: { not: 'file' } } },
+          embeds: { none: { provider: { not: 'link' } } },
+        };
       default:
         return {};
     }

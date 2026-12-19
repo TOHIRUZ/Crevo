@@ -207,10 +207,15 @@ model Post {
   priceTiyin   Int?
   coverMediaId String?        @unique
   cover        Media?         @relation("PostCover", fields: [coverMediaId], references: [id], onDelete: SetNull)
+  /// Как показывать фото: листать вручную или слайд-шоу (с фоновой музыкой из первого аудио).
+  imageLayout  ImageLayout    @default(gallery)
+  /// Секунд на кадр слайд-шоу.
+  slideSec     Int            @default(5)
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
 
   media         Media[]         @relation("PostMedia")
+  embeds        PostEmbed[]
   reactions     PostReaction[]
   comments      Comment[]
   watchProgress WatchProgress[]
@@ -226,6 +231,36 @@ model Post {
 enum MediaKind {
   image
   video
+  audio // подкаст, музыка, голосовое: лежит в хранилище, как фото
+  file // любой файл для скачивания (PDF, архив, документ)
+}
+
+enum ImageLayout {
+  gallery
+  slideshow
+}
+
+enum EmbedProvider {
+  youtube
+  vimeo
+  rutube
+  link
+}
+
+/// Видео с YouTube/Vimeo/Rutube или обычная ссылка в посте. Видно только тем, кому открыт пост.
+model PostEmbed {
+  id         String        @id @default(cuid())
+  postId     String
+  post       Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  position   Int           @default(0)
+  provider   EmbedProvider
+  url        String
+  externalId String?
+  startSec   Int?
+  title      String        @default("")
+  createdAt  DateTime      @default(now())
+
+  @@index([postId, position])
 }
 
 enum MediaStatus {

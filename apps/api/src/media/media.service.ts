@@ -29,7 +29,29 @@ const EXT: Record<string, string> = {
   'video/quicktime': 'mov',
   'video/webm': 'webm',
   'video/x-matroska': 'mkv',
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/mp4': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/m4a': 'm4a',
+  'audio/aac': 'aac',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/wave': 'wav',
+  'audio/ogg': 'ogg',
+  'audio/opus': 'opus',
+  'audio/webm': 'weba',
+  'audio/flac': 'flac',
+  'audio/x-flac': 'flac',
 };
+
+/** Расширение файла для ключа в хранилище: из типа, а у «файлов» из имени (только [a-z0-9]). */
+function extFor(contentType: string, fileName: string) {
+  const fromType = EXT[contentType];
+  if (fromType) return fromType;
+  const fromName = /\.([a-z0-9]{1,10})$/i.exec(fileName)?.[1]?.toLowerCase();
+  return fromName ?? 'bin';
+}
 
 type Db = PrismaService | Prisma.TransactionClient;
 
@@ -80,6 +102,8 @@ export class MediaService {
         contentType: input.contentType,
         sizeBytes: BigInt(input.sizeBytes),
         fileName: input.fileName,
+        durationSec:
+          input.kind === 'audio' ? (input.durationSec ?? null) : null,
       },
     });
     const mux = input.kind === 'video' ? this.mux : null;
@@ -95,7 +119,7 @@ export class MediaService {
         upload: { url: up.url, method: 'PUT', headers: {} },
       };
     }
-    const storageKey = `creators/${creatorId}/${media.id}.${EXT[input.contentType] ?? 'bin'}`;
+    const storageKey = `creators/${creatorId}/${media.id}.${extFor(input.contentType, input.fileName)}`;
     const saved = await this.db.media.update({
       where: { id: media.id },
       data: { storageKey },
@@ -278,6 +302,7 @@ export class MediaService {
       status: m.status,
       contentType: m.contentType,
       fileName: m.fileName,
+      sizeBytes: Number(m.sizeBytes),
       width: m.width,
       height: m.height,
       durationSec: m.durationSec,
@@ -297,7 +322,12 @@ export class MediaService {
     if (m.storageKey) {
       return {
         ...base,
-        url: await this.storage.presignGet(m.storageKey, MEDIA_URL_TTL_SEC),
+        // Файл отдаём только на скачивание, под исходным именем.
+        url: await this.storage.presignGet(
+          m.storageKey,
+          MEDIA_URL_TTL_SEC,
+          m.kind === 'file' ? m.fileName : undefined,
+        ),
         expiresAt: expiresAt.toISOString(),
       };
     }

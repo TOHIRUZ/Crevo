@@ -18,6 +18,7 @@ import { Avatar } from '../../components/Avatar';
 import { Comments } from '../../components/Comments';
 import { Badge } from '../../components/PostCard';
 import { PostMedia } from '../../components/PostMedia';
+import { PollCard } from '../../components/Poll';
 import { Reactions } from '../../components/Reactions';
 import { ReportSheet, type ReportTarget } from '../../components/ReportSheet';
 import { Thumb } from '../../components/Thumb';
@@ -253,6 +254,12 @@ function Watch({ post }: { post: FeedItem }) {
             ) : null}
           </View>
         </View>
+
+        {post.poll && (
+          <View style={{ paddingHorizontal: 16, marginTop: 12 }}>
+            <PollCard key={post.poll.id} poll={post.poll} />
+          </View>
+        )}
 
         {!post.locked && rest.length > 0 && <PostMedia media={rest} />}
 

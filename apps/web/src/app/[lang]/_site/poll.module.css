@@ -1,0 +1,212 @@
+.poll {
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.badge {
+  padding: 3px 10px;
+  border-radius: 99px;
+  background: var(--brand-gradient);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.status {
+  color: var(--muted);
+  font-size: 13px;
+}
+.question {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+.options {
+  display: grid;
+  gap: 8px;
+}
+.option,
+.result {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-alt);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    box-shadow 0.15s,
+    background 0.15s;
+}
+.option:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 2px var(--brand);
+}
+.option:disabled,
+.result:disabled {
+  cursor: default;
+}
+.optionOn {
+  box-shadow: inset 0 0 0 2px var(--brand);
+}
+.mark {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--line-strong);
+}
+.markBox {
+  border-radius: 5px;
+}
+.markOn {
+  background: var(--brand);
+  box-shadow: inset 0 0 0 4px var(--surface-alt);
+  outline: 2px solid var(--brand);
+}
+.result:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+  transition: width 0.4s ease;
+}
+.mine .bar {
+  background: color-mix(in srgb, var(--brand) 30%, transparent);
+}
+.text,
+.pct {
+  position: relative;
+}
+.text {
+  flex: 1;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.check {
+  color: var(--brand);
+  font-weight: 900;
+}
+.pct {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.muted {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.error {
+  margin: 0;
+  color: #d6336c;
+  font-size: 13px;
+}
+.primary {
+  height: 38px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 99px;
+  background: var(--brand-gradient);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  justify-self: start;
+}
+.danger {
+  color: #d6336c;
+}
+
+/* Форма опроса в студии */
+.form,
+.fields {
+  display: grid;
+  gap: 14px;
+}
+.form {
+  justify-items: start;
+}
+.form > .fields {
+  justify-self: stretch;
+}
+.label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.input {
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--foreground);
+  font: inherit;
+  font-weight: 500;
+}
+.optionRow {
+  display: flex;
+  gap: 8px;
+}
+.remove {
+  flex: none;
+  width: 42px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: 20px;
+  cursor: pointer;
+}
+.check2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}

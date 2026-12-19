@@ -155,3 +155,9 @@ export const UserIcon = (p: P) => (
     <path d="M4 21a8 8 0 0 1 16 0" />
   </Icon>
 );
+export const CapIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M2 9.5 12 5l10 4.5-10 4.5L2 9.5Z" />
+    <path d="M6 11.3V16c0 1.4 2.7 3 6 3s6-1.6 6-3v-4.7M22 9.5V15" />
+  </Icon>
+);

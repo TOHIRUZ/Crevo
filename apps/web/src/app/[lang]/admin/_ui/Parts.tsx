@@ -190,6 +190,7 @@ export const PAY_KIND: Record<string, string> = {
   renewal: 'Продление',
   donation: 'Донат',
   post_purchase: 'Покупка поста',
+  course_purchase: 'Покупка курса',
 };
 
 export const PROVIDER: Record<string, string> = {

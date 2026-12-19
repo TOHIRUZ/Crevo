@@ -256,3 +256,12 @@
   color: #16884a;
   background: color-mix(in srgb, #16884a 10%, transparent);
 }
+
+.courses {
+  margin-bottom: 32px;
+}
+.coursesTitle {
+  margin: 0 0 14px;
+  font-size: 20px;
+  font-weight: 800;
+}

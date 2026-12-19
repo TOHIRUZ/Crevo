@@ -7,7 +7,9 @@ import { IS_WEB } from './lib/config';
 import { ActiveContext, NavProvider, useNav, type Route } from './lib/nav';
 import { installSpatialNavigation } from './lib/spatial';
 import { c } from './lib/theme';
+import { CourseScreen } from './screens/CourseScreen';
 import { CreatorScreen } from './screens/CreatorScreen';
+import { LessonScreen } from './screens/LessonScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { LoginScreen } from './screens/LoginScreen';
 import { PhotoScreen } from './screens/PhotoScreen';
@@ -79,8 +81,13 @@ function Screen({ route }: { route: Route }) {
           title={route.title}
           startAt={route.startAt}
           progressPostId={route.progressPostId}
+          progressLessonId={route.progressLessonId}
         />
       );
+    case 'course':
+      return <CourseScreen id={route.id} />;
+    case 'lesson':
+      return <LessonScreen id={route.id} />;
     case 'photo':
       return <PhotoScreen url={route.url} />;
   }

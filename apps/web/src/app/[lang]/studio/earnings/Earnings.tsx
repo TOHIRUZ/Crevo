@@ -445,7 +445,9 @@ export function Earnings() {
                         ? t('♥ Донат')
                         : r.kind === 'post_purchase'
                           ? t('Покупка поста «{0}»', r.postTitle ?? '—')
-                          : (r.tierTitle ?? '—')}
+                          : r.kind === 'course_purchase'
+                            ? t('Покупка курса «{0}»', r.courseTitle ?? '—')
+                            : (r.tierTitle ?? '—')}
                       {r.kind === 'renewal' && (
                         <div className={f.hint}>{t('продление')}</div>
                       )}

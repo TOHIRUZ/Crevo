@@ -486,7 +486,7 @@ function Stage({ post }: { post: WatchItem }) {
   );
 }
 
-function Gallery({ urls }: { urls: string[] }) {
+export function Gallery({ urls }: { urls: string[] }) {
   const t = useT();
   const [i, setI] = useState(0);
   const go = (d: number) => setI((x) => (x + d + urls.length) % urls.length);

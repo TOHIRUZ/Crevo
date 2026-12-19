@@ -14,6 +14,7 @@ import {
 import { creatorPath } from '../../../lib/api';
 import { Avatar } from '../_site/Avatar';
 import {
+  CapIcon,
   CardIcon,
   ClockIcon,
   CloseIcon,
@@ -36,6 +37,7 @@ const MAIN = [
   { href: '/browse', label: 'Главная', short: 'Главная', icon: HomeIcon },
   { href: '/new', label: 'Новое', short: 'Новое', icon: SparkIcon },
   { href: '/feed', label: 'Подписки', short: 'Подписки', icon: SubsIcon },
+  { href: '/courses', label: 'Курсы', short: 'Курсы', icon: CapIcon },
 ];
 const LIBRARY = [
   {
@@ -99,7 +101,10 @@ function Shell({ children }: { children: ReactNode }) {
 
   const isActive = (href: string) =>
     pathname === href ||
-    (href !== '/browse' && pathname.startsWith(`${href}/`));
+    (href !== '/browse' && pathname.startsWith(`${href}/`)) ||
+    // Страницы курса и урока относятся к разделу «Курсы».
+    (href === '/courses' &&
+      (pathname.startsWith('/course/') || pathname.startsWith('/lesson/')));
   const me = session?.me;
   const isCreator = Boolean(me?.creatorProfile);
 
@@ -289,7 +294,8 @@ function Shell({ children }: { children: ReactNode }) {
       </div>
 
       <nav className={s.tabs} aria-label={t('Разделы')}>
-        {[...MAIN, ...LIBRARY.slice(1)].map((item) => (
+        {/* Внизу на телефоне помещается пять вкладок: «История» остаётся в меню. */}
+        {[...MAIN, LIBRARY[1]].map((item) => (
           <Link
             key={item.href}
             href={item.href}

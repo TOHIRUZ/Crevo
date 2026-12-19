@@ -179,6 +179,7 @@ export class MediaService {
       if (
         !m ||
         m.creatorId !== creatorId ||
+        m.lessonId ||
         (m.postId && m.postId !== postId)
       ) {
         throw badRequest('invalid_media', `Файл ${id} недоступен`);
@@ -188,11 +189,7 @@ export class MediaService {
       }
     }
     // Обложка не может одновременно быть вложением.
-    if (
-      mediaIds.length &&
-      (await tx.post.count({ where: { coverMediaId: { in: mediaIds } } }))
-    )
-      throw badRequest('invalid_media', 'Обложку нельзя добавить во вложения');
+    await this.assertNotCover(tx, mediaIds);
     const dropped = await tx.media.findMany({
       where: { postId, id: { notIn: mediaIds } },
     });
@@ -227,12 +224,17 @@ export class MediaService {
     if (mediaId) {
       const m = await tx.media.findUnique({
         where: { id: mediaId },
-        include: { coverOf: { select: { id: true } } },
+        include: {
+          coverOf: { select: { id: true } },
+          courseCoverOf: { select: { id: true } },
+        },
       });
       if (
         !m ||
         m.creatorId !== creatorId ||
         m.postId ||
+        m.lessonId ||
+        m.courseCoverOf ||
         (m.coverOf && m.coverOf.id !== postId)
       )
         throw badRequest('invalid_media', `Файл ${mediaId} недоступен`);
@@ -247,6 +249,107 @@ export class MediaService {
     });
     if (!post.coverMediaId) return [];
     const old = await tx.media.findUnique({ where: { id: post.coverMediaId } });
+    if (!old) return [];
+    await tx.media.delete({ where: { id: old.id } });
+    return [old];
+  }
+
+  /** Обложка (поста или курса) не может одновременно быть вложением. */
+  private async assertNotCover(tx: Db, mediaIds: string[]) {
+    if (!mediaIds.length) return;
+    const [posts, courses] = await Promise.all([
+      tx.post.count({ where: { coverMediaId: { in: mediaIds } } }),
+      tx.course.count({ where: { coverMediaId: { in: mediaIds } } }),
+    ]);
+    if (posts + courses)
+      throw badRequest('invalid_media', 'Обложку нельзя добавить во вложения');
+  }
+
+  /**
+   * Прикрепляет файлы к уроку курса в заданном порядке, как attach для поста.
+   * Возвращает убранные из урока файлы: их удаляем после коммита.
+   */
+  async attachToLesson(
+    tx: Db,
+    creatorId: string,
+    lessonId: string,
+    mediaIds: string[],
+  ): Promise<Media[]> {
+    if (new Set(mediaIds).size !== mediaIds.length) {
+      throw badRequest('validation_error', 'mediaIds: повторяются');
+    }
+    const found = await tx.media.findMany({ where: { id: { in: mediaIds } } });
+    const byId = new Map(found.map((m) => [m.id, m]));
+    for (const id of mediaIds) {
+      const m = byId.get(id);
+      if (
+        !m ||
+        m.creatorId !== creatorId ||
+        m.postId ||
+        (m.lessonId && m.lessonId !== lessonId)
+      )
+        throw badRequest('invalid_media', `Файл ${id} недоступен`);
+      if (m.status === 'errored')
+        throw badRequest('invalid_media', `Файл ${id} не загрузился`);
+    }
+    await this.assertNotCover(tx, mediaIds);
+    const dropped = await tx.media.findMany({
+      where: { lessonId, id: { notIn: mediaIds } },
+    });
+    if (dropped.length)
+      await tx.media.deleteMany({
+        where: { id: { in: dropped.map((m) => m.id) } },
+      });
+    await Promise.all(
+      mediaIds.map((id, position) =>
+        tx.media.update({ where: { id }, data: { lessonId, position } }),
+      ),
+    );
+    return dropped;
+  }
+
+  /** Обложка курса: как у поста. Возвращает заменённую обложку для удаления после коммита. */
+  async setCourseCover(
+    tx: Db,
+    creatorId: string,
+    courseId: string,
+    mediaId: string | null,
+  ): Promise<Media[]> {
+    const course = await tx.course.findUniqueOrThrow({
+      where: { id: courseId },
+      select: { coverMediaId: true },
+    });
+    if (course.coverMediaId === mediaId) return [];
+    if (mediaId) {
+      const m = await tx.media.findUnique({
+        where: { id: mediaId },
+        include: {
+          coverOf: { select: { id: true } },
+          courseCoverOf: { select: { id: true } },
+        },
+      });
+      if (
+        !m ||
+        m.creatorId !== creatorId ||
+        m.postId ||
+        m.lessonId ||
+        m.coverOf ||
+        (m.courseCoverOf && m.courseCoverOf.id !== courseId)
+      )
+        throw badRequest('invalid_media', `Файл ${mediaId} недоступен`);
+      if (m.kind !== 'image')
+        throw badRequest('invalid_media', 'Обложка должна быть картинкой');
+      if (m.status === 'errored')
+        throw badRequest('invalid_media', `Файл ${mediaId} не загрузился`);
+    }
+    await tx.course.update({
+      where: { id: courseId },
+      data: { coverMediaId: mediaId },
+    });
+    if (!course.coverMediaId) return [];
+    const old = await tx.media.findUnique({
+      where: { id: course.coverMediaId },
+    });
     if (!old) return [];
     await tx.media.delete({ where: { id: old.id } });
     return [old];

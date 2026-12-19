@@ -13,6 +13,7 @@ import {
 import {
   DAY_MS,
   PAST_DUE_GRACE_DAYS,
+  canViewCourse,
   canViewPost,
   isSubscriptionEntitled,
   type Viewer,
@@ -286,6 +287,86 @@ export class SubscriptionsService {
       method,
       post.creator.displayName,
       `пост «${post.title.slice(0, 60)}»`,
+      now,
+    );
+  }
+
+  /** Покупка онлайн-курса: доступ ко всем урокам навсегда, без подписки. Только сайт. */
+  async purchaseCourse(
+    viewer: Viewer,
+    courseId: string,
+    paymentMethodId: string,
+    now = new Date(),
+  ) {
+    const course = await this.db.course.findUnique({
+      where: { id: courseId },
+      include: {
+        creator: { include: { user: { select: { blockedAt: true } } } },
+        minTier: { select: { level: true } },
+      },
+    });
+    if (
+      !course ||
+      course.creator.deletedAt ||
+      course.creator.user.blockedAt ||
+      course.draft ||
+      course.hiddenAt
+    )
+      throw notFound('Курс');
+    if (!course.priceTiyin || course.access === 'free')
+      throw badRequest('not_for_sale');
+    const [sub, bought] = await Promise.all([
+      this.db.subscription.findUnique({
+        where: {
+          subscriberId_creatorId: {
+            subscriberId: viewer.userId,
+            creatorId: course.creatorId,
+          },
+        },
+        include: { tier: { select: { level: true } } },
+      }),
+      this.db.coursePurchase.findUnique({
+        where: { courseId_userId: { courseId, userId: viewer.userId } },
+      }),
+    ]);
+    // Подписчику, которому курс уже открыт подпиской, тоже даём купить: подписка может закончиться.
+    // Не даём купить только тем, у кого доступ навсегда (купил, автор, админ).
+    const access = canViewCourse(
+      viewer,
+      {
+        creatorId: course.creatorId,
+        access: course.access,
+        minTierLevel: course.minTier?.level,
+        purchased: Boolean(bought),
+      },
+      sub ? { ...sub, tierLevel: sub.tier.level } : null,
+      now,
+    );
+    if (access.allowed && access.reason !== 'subscribed')
+      throw conflict('already_has_access');
+    const inFlight = await this.db.payment.count({
+      where: { subscriberId: viewer.userId, courseId, status: 'pending' },
+    });
+    if (inFlight > 0) throw conflict('payment_in_progress');
+
+    const method = await this.methods.usable(viewer.userId, paymentMethodId);
+    const payment = await this.db.payment.create({
+      data: {
+        subscriberId: viewer.userId,
+        creatorId: course.creatorId,
+        courseId,
+        paymentMethodId: method.id,
+        provider: method.provider,
+        kind: 'course_purchase',
+        amountTiyin: course.priceTiyin,
+        createdAt: now,
+      },
+    });
+    return this.chargeOnce(
+      payment,
+      method,
+      course.creator.displayName,
+      `курс «${course.title.slice(0, 60)}»`,
       now,
     );
   }
@@ -630,6 +711,23 @@ export class SubscriptionsService {
           data: [
             {
               postId: payment.postId,
+              userId: payment.subscriberId,
+              paymentId: payment.id,
+            },
+          ],
+          skipDuplicates: true,
+        });
+
+      // Купленный курс открывается навсегда.
+      if (
+        payment.kind === 'course_purchase' &&
+        payment.status === 'succeeded' &&
+        payment.courseId
+      )
+        await tx.coursePurchase.createMany({
+          data: [
+            {
+              courseId: payment.courseId,
               userId: payment.subscriberId,
               paymentId: payment.id,
             },

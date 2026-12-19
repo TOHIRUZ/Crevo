@@ -87,6 +87,7 @@ model User {
   reports             Report[]             @relation("Reporter")
   resolvedReports     Report[]             @relation("ReportResolver")
   adminActions        AdminAction[]
+  pollVotes           PollVote[]
 
   /// Пуш-уведомления о новых постах в приложении (общий выключатель).
   notifyPush Boolean @default(true)
@@ -119,6 +120,7 @@ model CreatorProfile {
   promoCodes    PromoCode[]
   reports       Report[]
   courses       Course[]
+  polls         Poll[]
 }
 
 /// Ежемесячный тариф автора. level задаёт иерархию: подписка уровня N открывает посты уровней <= N.
@@ -225,6 +227,7 @@ model Post {
   purchases     PostPurchase[]
   payments      Payment[]
   reports       Report[]
+  poll          Poll?
 
   @@index([creatorId, publishedAt])
   @@index([notifiedAt, publishedAt])
@@ -844,6 +847,7 @@ model Course {
   quizAttempts        QuizAttempt[]
   payments            Payment[]
   progress            LessonProgress[]
+  polls               Poll[]
 
   @@index([creatorId, createdAt])
   @@index([draft, publishedAt])
@@ -992,4 +996,53 @@ model QuizAttempt {
 
   @@index([userId, lessonId, createdAt])
   @@index([lessonId, createdAt])
+}
+
+/// Опрос автора: в посте (голосуют те, кому открыт пост) или в курсе (голосуют ученики).
+/// Ровно одно из postId / courseId задано (проверка в БД).
+model Poll {
+  id        String         @id @default(cuid())
+  creatorId String
+  creator   CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  postId    String?        @unique
+  post      Post?          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  courseId  String?
+  course    Course?        @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  question  String
+  multiple  Boolean        @default(false)
+  /// Закроется сам в это время; null: пока автор не закроет.
+  closesAt  DateTime?
+  /// Автор закрыл вручную.
+  closedAt  DateTime?
+  createdAt DateTime       @default(now())
+
+  options PollOption[]
+  votes   PollVote[]
+
+  @@index([courseId, createdAt])
+}
+
+model PollOption {
+  id       String     @id @default(cuid())
+  pollId   String
+  poll     Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  text     String
+  position Int
+  votes    PollVote[]
+
+  @@index([pollId, position])
+}
+
+/// Голос: один на вариант. В опросе с одним ответом у человека одна строка на опрос.
+model PollVote {
+  pollId    String
+  poll      Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  optionId  String
+  option    PollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now())
+
+  @@id([optionId, userId])
+  @@index([pollId, userId])
 }

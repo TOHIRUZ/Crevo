@@ -367,3 +367,10 @@ a.lesson:hover {
   color: #1f9d55;
   font-weight: 700;
 }
+
+/* Опросы курса */
+.polls {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+}

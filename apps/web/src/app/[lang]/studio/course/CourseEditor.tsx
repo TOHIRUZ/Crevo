@@ -17,6 +17,7 @@ import { useMe } from '../../_auth/useMe';
 import { formatDuration } from '../../_watch/format';
 import { coursePath, lessonsText } from '../../_course/format';
 import { parseSum } from '../earnings/status';
+import { CoursePolls } from '../../_course/CoursePolls';
 import s from '../studio.module.css';
 import { useUploads } from './useUploads';
 
@@ -474,6 +475,14 @@ function Editor({ courseId }: { courseId: string | null }) {
             </button>
           </form>
         </section>
+      )}
+
+      {course && (
+        <CoursePolls
+          courseId={course.id}
+          manage
+          classes={{ section: s.section, title: s.sectionTitle }}
+        />
       )}
 
       <form onSubmit={(e) => void saveSettings(e)}>

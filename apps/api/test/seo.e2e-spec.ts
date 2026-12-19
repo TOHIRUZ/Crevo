@@ -25,7 +25,7 @@ afterAll(async () => {
 beforeEach(async () => {
   await truncate(
     db,
-    'TRUNCATE "Media", "Post", "Subscription", "Tier", "CreatorProfile", "User" RESTART IDENTITY CASCADE',
+    'TRUNCATE "LiveStream", "CourseLesson", "CourseModule", "Course", "Media", "Post", "Subscription", "Tier", "CreatorProfile", "User" RESTART IDENTITY CASCADE',
   );
 });
 
@@ -100,5 +100,65 @@ describe('GET /seo/sitemap', () => {
     const ids = res.body.posts.map((p: { id: string }) => p.id).sort();
     expect(ids).toEqual([open.body.id, locked.body.id].sort());
     expect(JSON.stringify(res.body)).not.toContain('секрет');
+  });
+
+  it('lists published courses, preview lessons and upcoming/live streams', async () => {
+    await creator('anna@example.com', 'anna');
+    const profile = await db.creatorProfile.findUniqueOrThrow({
+      where: { handle: 'anna' },
+    });
+    const course = async (title: string, draft: boolean) => {
+      const c = await db.course.create({
+        data: {
+          creatorId: profile.id,
+          title,
+          access: 'paid',
+          priceTiyin: 10_000_000,
+          draft,
+          publishedAt: draft ? null : new Date(),
+        },
+      });
+      const m = await db.courseModule.create({
+        data: { courseId: c.id, title: 'Модуль' },
+      });
+      const [preview, locked] = await Promise.all(
+        [true, false].map((isPreview) =>
+          db.courseLesson.create({
+            data: {
+              courseId: c.id,
+              moduleId: m.id,
+              title: 'Урок',
+              body: 'секрет урока',
+              isPreview,
+            },
+          }),
+        ),
+      );
+      return { c, preview: preview!, locked: locked! };
+    };
+    const pub = await course('Курс', false);
+    const draft = await course('Черновик', true);
+    const live = async (status: 'scheduled' | 'live' | 'ended') =>
+      (
+        await db.liveStream.create({
+          data: { creatorId: profile.id, title: status, status },
+        })
+      ).id;
+    const [scheduled, onAir, ended] = [
+      await live('scheduled'),
+      await live('live'),
+      await live('ended'),
+    ];
+
+    const res = await call('get', '/seo/sitemap');
+    expect(res.status).toBe(200);
+    const ids = (rows: { id: string }[]) => rows.map((r) => r.id).sort();
+    expect(ids(res.body.courses)).toEqual([pub.c.id]);
+    expect(ids(res.body.lessons)).toEqual([pub.preview.id]);
+    expect(ids(res.body.lives)).toEqual([scheduled, onAir].sort());
+    expect(JSON.stringify(res.body)).not.toContain('секрет');
+    expect(JSON.stringify(res.body)).not.toContain(draft.c.id);
+    expect(JSON.stringify(res.body)).not.toContain(pub.locked.id);
+    expect(JSON.stringify(res.body)).not.toContain(ended);
   });
 });

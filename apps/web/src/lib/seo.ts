@@ -4,7 +4,10 @@ import {
   LANGS,
   NUMBER_LOCALE,
   type CourseDetail,
+  type CourseSummary,
   type Lang,
+  type LessonView,
+  type LiveView,
   type PostView,
   translate,
 } from '@crevo/shared';
@@ -160,6 +163,26 @@ export async function getCourseSeo(id: string) {
   return getJson<CourseDetail>(`/courses/${encodeURIComponent(id)}`);
 }
 
+export async function getLessonSeo(id: string) {
+  'use cache';
+  cacheLife('minutes');
+  return getJson<LessonView>(`/lessons/${encodeURIComponent(id)}`);
+}
+
+export async function getLiveSeo(id: string) {
+  'use cache';
+  cacheLife('minutes');
+  return getJson<LiveView>(`/live/${encodeURIComponent(id)}`);
+}
+
+/** Каталог курсов (первая страница), как его видит гость. */
+export async function getCoursesSeo() {
+  'use cache';
+  cacheLife('minutes');
+  const data = await getJson<{ items: CourseSummary[] }>('/courses');
+  return data?.items ?? [];
+}
+
 export async function getPostSeo(id: string) {
   'use cache';
   cacheLife('minutes');
@@ -169,6 +192,9 @@ export async function getPostSeo(id: string) {
 export type SitemapData = {
   creators: { handle: string; updatedAt: string }[];
   posts: { id: string; updatedAt: string }[];
+  courses?: { id: string; updatedAt: string }[];
+  lessons?: { id: string; updatedAt: string }[];
+  lives?: { id: string; updatedAt: string }[];
 };
 
 export async function getSitemapData() {
@@ -187,6 +213,22 @@ export const normalizeHandle = (raw: string) =>
 
 /** Картинка поста для превью: обложка (или аватар автора) по постоянному адресу. */
 export const postImagePath = (id: string) => `/og/p/${encodeURIComponent(id)}`;
+
+/** Обложка курса по постоянному адресу (подписанная ссылка живёт несколько часов). */
+export const courseImagePath = (id: string) =>
+  `/og/c/${encodeURIComponent(id)}`;
+
+/** Цена в schema.org Offer: сумы, без тийинов. */
+export const priceSum = (tiyin: number) => (tiyin / 100).toFixed(0);
+
+/** Длительность ISO 8601 для schema.org (PT1H5M30S). */
+export function isoDuration(sec: number): string {
+  const t = Math.max(1, Math.round(sec));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const s = t % 60;
+  return `PT${h ? `${h}H` : ''}${m ? `${m}M` : ''}${s ? `${s}S` : ''}`;
+}
 
 /** Ссылки на медиа в API бывают относительными (локальное хранилище). */
 export function absoluteMediaUrl(url: string | null | undefined) {

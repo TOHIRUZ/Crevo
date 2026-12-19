@@ -1544,4 +1544,11 @@ export const uz: Record<string, string> = {
   "зритель": "tomoshabin",
   "зрителя": "tomoshabin",
   "← Все эфиры": "← Barcha efirlar",
+  // SEO курсов и эфиров
+  "Урок {0} из {1} курса «{2}» — {3} на Crevo.": "«{2}» kursining {1} ta darsidan {0}-dars — {3}, Crevo'da.",
+  "Прямые эфиры авторов": "Mualliflarning jonli efirlari",
+  "Прямые эфиры авторов Crevo: смотрите вживую, пишите в чат, а запись остаётся у подписчиков. На сайте, в приложении и на Smart TV.": "Crevo mualliflarining jonli efirlari: jonli tomosha qiling, chatda yozing, yozuv esa obunachilarda qoladi. Saytda, ilovada va Smart TV'da.",
+  "{0} в прямом эфире на Crevo.": "{0} Crevo'da jonli efirda.",
+  "Анонс прямого эфира {0} на Crevo.": "{0} jonli efiri e'loni Crevo'da.",
+  "прямой эфир": "jonli efir",
 };

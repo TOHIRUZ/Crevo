@@ -1,9 +1,10 @@
 import Constants from 'expo-constants';
-import type { CourseSummary } from '@crevo/shared';
+import type { CourseSummary, LiveView } from '@crevo/shared';
 import { useEffect, useRef, useState } from 'react';
 import { FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Focusable, TvButton } from '../components/Focusable';
 import { CourseTile } from '../components/CourseTile';
+import { LiveTile } from '../components/LiveTile';
 import { PostTile, TILE_WIDTH } from '../components/PostTile';
 import { Avatar, Loading, Logo, Message } from '../components/ui';
 import { api, errorText, type FeedItem, type MySubscription } from '../lib/api';
@@ -74,17 +75,28 @@ function Feed() {
   const active = useIsActive();
   const wasActive = useRef(active);
 
+  const [lives, setLives] = useState<LiveView[]>([]);
+
   const loadResume = () =>
     api<{ items: FeedItem[] }>('/me/continue?limit=12')
       .then((r) => setResume(r.items))
       .catch(() => setResume([]));
+  // Идущие эфиры и анонсы авторов, на которых подписан зритель. Обновляются раз в минуту.
+  const loadLives = () =>
+    api<{ live: LiveView[]; upcoming: LiveView[] }>('/live')
+      .then((r) => setLives([...r.live, ...r.upcoming]))
+      .catch(() => undefined);
   useEffect(() => {
     void loadResume();
+    void loadLives();
+    const timer = setInterval(() => void loadLives(), 60_000);
+    return () => clearInterval(timer);
   }, []);
   // Вернулись с поста или из плеера: обновляем «Продолжить просмотр» и полоски просмотра.
   useEffect(() => {
     if (active && !wasActive.current) {
       void loadResume();
+      void loadLives();
       void feed.reload();
     }
     wasActive.current = active;
@@ -98,7 +110,7 @@ function Feed() {
         <TvButton title="Обновить" onPress={feed.reload} />
       </Message>
     );
-  if (!feed.items?.length && !resume.length)
+  if (!feed.items?.length && !resume.length && !lives.length)
     return (
       <Message
         title="Лента пока пустая"
@@ -115,24 +127,50 @@ function Feed() {
       onEndReached={feed.loadMore}
       onEndReachedThreshold={1}
       ListHeaderComponent={
-        resume.length ? (
+        resume.length || lives.length ? (
           <View style={{ gap: 14 }}>
-            <Text style={styles.rowTitle}>Продолжить просмотр</Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={{ marginHorizontal: -12 }}
-              contentContainerStyle={{ gap: 24, padding: 12 }}
-            >
-              {resume.map((p) => (
-                <PostTile
-                  key={p.id}
-                  post={p}
-                  creator={p.creator}
-                  onPress={() => push({ name: 'post', id: p.id })}
-                />
-              ))}
-            </ScrollView>
+            {lives.length > 0 && (
+              <>
+                <Text style={styles.rowTitle}>
+                  <Text style={{ color: '#e5243b' }}>● </Text>
+                  Сейчас в эфире
+                </Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  style={{ marginHorizontal: -12 }}
+                  contentContainerStyle={{ gap: 24, padding: 12 }}
+                >
+                  {lives.map((l) => (
+                    <LiveTile
+                      key={l.id}
+                      live={l}
+                      onPress={() => push({ name: 'live', id: l.id })}
+                    />
+                  ))}
+                </ScrollView>
+              </>
+            )}
+            {resume.length > 0 && (
+              <Text style={styles.rowTitle}>Продолжить просмотр</Text>
+            )}
+            {resume.length > 0 && (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={{ marginHorizontal: -12 }}
+                contentContainerStyle={{ gap: 24, padding: 12 }}
+              >
+                {resume.map((p) => (
+                  <PostTile
+                    key={p.id}
+                    post={p}
+                    creator={p.creator}
+                    onPress={() => push({ name: 'post', id: p.id })}
+                  />
+                ))}
+              </ScrollView>
+            )}
             <Text style={styles.rowTitle}>Лента</Text>
           </View>
         ) : undefined

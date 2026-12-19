@@ -21,6 +21,7 @@ export type Route =
   | { name: 'post'; id: string }
   | { name: 'course'; id: string }
   | { name: 'lesson'; id: string }
+  | { name: 'live'; id: string }
   | {
       name: 'player';
       media: MediaView;

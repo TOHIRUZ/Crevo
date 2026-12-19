@@ -49,6 +49,13 @@ export const SparkIcon = (p: P) => (
     <path d="M19 16.5v4M17 18.5h4" />
   </Icon>
 );
+export const LiveIcon = (p: P) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="2.5" />
+    <path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4" />
+    <path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14" />
+  </Icon>
+);
 export const ClockIcon = (p: P) => (
   <Icon {...p}>
     <circle cx="12" cy="12" r="9" />

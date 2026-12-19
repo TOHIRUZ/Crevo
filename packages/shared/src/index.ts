@@ -12,3 +12,4 @@ export * from './analytics.js';
 export * from './admin.js';
 export * from './course.js';
 export * from './poll.js';
+export * from './live.js';

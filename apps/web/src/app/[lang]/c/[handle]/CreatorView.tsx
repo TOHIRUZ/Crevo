@@ -15,6 +15,7 @@ import {
 import f from '../../_auth/form.module.css';
 import { Avatar } from '../../_site/Avatar';
 import { plural, postKind, type WatchItem } from '../../_watch/format';
+import { LiveRow, useLiveLists } from '../../_live/LiveCards';
 import { LoadMore, SkeletonGrid } from '../../_watch/Lists';
 import { useSignedIn } from '../../_watch/session';
 import { VideoCard } from '../../_watch/VideoCard';
@@ -46,6 +47,7 @@ export function CreatorView({
     .replace(/^@/, '')
     .toLowerCase();
   const signedIn = useSignedIn();
+  const lives = useLiveLists(handle, signedIn !== null);
   const [creator, setCreator] = useState<CreatorPage | null>(null);
   const [posts, setPosts] = useState<PostView[] | null>(null);
   const [courses, setCourses] = useState<CourseSummary[]>([]);
@@ -230,6 +232,8 @@ export function CreatorView({
           <Link href="/studio">{t('кабинете автора')}</Link>.
         </div>
       )}
+
+      <LiveRow lists={lives} title={t('Эфиры')} withUpcoming />
 
       <div className={s.tabs} role="tablist">
         {TABS.filter((x) => x.id !== 'courses' || courses.length > 0).map(

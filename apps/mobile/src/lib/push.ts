@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import type {
   HomeworkPushData,
+  LivePushData,
   PostPushData,
   ReplyPushData,
 } from '@crevo/shared';
@@ -101,11 +102,16 @@ export function useOpenFromPush(enabled: boolean) {
     if (handled.current === id) return;
     handled.current = id;
     const data = response.notification.request.content.data as
-      Partial<PostPushData> | Partial<HomeworkPushData> | undefined;
+      | Partial<PostPushData>
+      | Partial<HomeworkPushData>
+      | Partial<LivePushData>
+      | undefined;
     if (data?.type === 'new_post' && data.postId) {
       router.push(`/post/${data.postId}`);
     } else if (data?.type === 'homework_reviewed' && data.lessonId) {
       router.push(`/lesson/${data.lessonId}`);
+    } else if (data?.type === 'live' && data.liveId) {
+      router.push(`/live/${data.liveId}`);
     }
   }, [enabled, response]);
 }

@@ -610,3 +610,68 @@
   color: #b91c1c;
   background: color-mix(in srgb, #dc2626 13%, transparent);
 }
+.badgeLive {
+  composes: badge;
+  color: #fff;
+  background: #e5243b;
+}
+
+/* Эфир в студии */
+.ingest {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+.copyRow {
+  display: flex;
+  gap: 8px;
+}
+.copyRow input {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px;
+}
+.steps {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.liveLayout {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+.preview {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  background: #000;
+  overflow: hidden;
+}
+.preview video {
+  width: 100%;
+  height: 100%;
+}
+.statusBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface-alt);
+}
+.textLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--foreground);
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}

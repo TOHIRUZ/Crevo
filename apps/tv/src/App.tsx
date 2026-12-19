@@ -14,6 +14,7 @@ import { HomeScreen } from './screens/HomeScreen';
 import { LoginScreen } from './screens/LoginScreen';
 import { PhotoScreen } from './screens/PhotoScreen';
 import { PlayerScreen } from './screens/PlayerScreen';
+import { LiveScreen } from './screens/LiveScreen';
 import { PostScreen } from './screens/PostScreen';
 
 /**
@@ -74,6 +75,8 @@ function Screen({ route }: { route: Route }) {
       return <CreatorScreen handle={route.handle} />;
     case 'post':
       return <PostScreen id={route.id} />;
+    case 'live':
+      return <LiveScreen id={route.id} />;
     case 'player':
       return (
         <PlayerScreen

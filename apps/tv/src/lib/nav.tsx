@@ -28,7 +28,7 @@ export type Route =
       /** Пост, для которого сохраняем позицию (только главное видео поста). */
       progressPostId?: string;
     }
-  | { name: 'photo'; url: string };
+  | { name: 'photo'; url: string; slides?: string[]; slideSec?: number };
 export type HomeTab = 'feed' | 'creators' | 'account';
 
 type Nav = {

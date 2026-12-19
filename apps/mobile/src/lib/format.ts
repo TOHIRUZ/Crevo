@@ -14,7 +14,16 @@ export function dateText(iso: string) {
 export function mediaSummary(c: PostView['mediaCount']) {
   const parts: string[] = [];
   if (c.image) parts.push(t('{0} фото', c.image));
-  if (c.video) parts.push(t('{0} видео', c.video));
+  if (c.video || c.embed) parts.push(t('{0} видео', c.video + c.embed));
+  if (c.audio) parts.push(t('{0} аудио', c.audio));
+  if (c.file)
+    parts.push(
+      `${c.file} ${plural(c.file, t('файл'), t('файла'), t('файлов'))}`,
+    );
+  if (c.link)
+    parts.push(
+      `${c.link} ${plural(c.link, t('ссылка'), t('ссылки'), t('ссылок'))}`,
+    );
   return parts.join(', ');
 }
 
@@ -106,9 +115,11 @@ export function timeAgo(iso: string, now = Date.now()) {
   return '';
 }
 
-export function postKind(post: PostView): 'video' | 'photo' | 'text' {
-  if (post.mediaCount.video > 0) return 'video';
+/** Видео (своё или YouTube и др.), фото, аудио или текст. */
+export function postKind(post: PostView): 'video' | 'photo' | 'audio' | 'text' {
+  if (post.mediaCount.video > 0 || post.mediaCount.embed > 0) return 'video';
   if (post.mediaCount.image > 0) return 'photo';
+  if (post.mediaCount.audio > 0) return 'audio';
   return 'text';
 }
 

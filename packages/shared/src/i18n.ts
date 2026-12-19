@@ -1,4 +1,8 @@
-import { uz } from './i18n-uz.js';
+import { uz as uzBase } from './i18n-uz.js';
+import { uzPostContent } from './i18n-uz-post-content.js';
+
+// Основной словарь важнее: в нём уже проверенные переводы.
+const uz = { ...uzPostContent, ...uzBase };
 
 /**
  * Языки интерфейса. Тексты в коде пишутся по-русски и служат ключами словаря:

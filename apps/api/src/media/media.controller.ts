@@ -27,7 +27,12 @@ import { badRequest, forbidden, notFound } from '../common/errors.js';
 import { ZodPipe } from '../common/zod.pipe.js';
 import type { Viewer } from '../domain/access.js';
 import { MediaService, type MuxEvent } from './media.service.js';
-import { LocalStorage, OBJECT_STORAGE, type ObjectStorage } from './storage.js';
+import {
+  LocalStorage,
+  OBJECT_STORAGE,
+  type ObjectStorage,
+  attachmentDisposition,
+} from './storage.js';
 import {
   type FileVideoProvider,
   type MuxVideoProvider,
@@ -131,11 +136,18 @@ export class MediaLocalController {
     @Param('key') key: string,
     @Query('exp') exp: string,
     @Query('sig') sig: string,
+    @Query('download') download: string | undefined,
     @Res() res: Response,
   ) {
     const storage = this.local();
     if (!storage.verify('GET', key, exp, sig)) throw forbidden('bad_signature');
     res.setHeader('Cache-Control', 'private, max-age=3600');
+    // Файл для скачивания: не даём браузеру открыть его как страницу.
+    if (download !== undefined) {
+      res.setHeader('Content-Disposition', attachmentDisposition(download));
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+    }
     // sendFile отдаёт Content-Type по расширению и поддерживает Range (перемотка видео).
     // dotfiles: папка по умолчанию .media, без allow express отвечает 404.
     res.sendFile(storage.pathFor(key), { dotfiles: 'allow' }, (err) => {

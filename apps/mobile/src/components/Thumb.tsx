@@ -34,8 +34,13 @@ export function Thumb({
   );
   // Обложку автор выкладывает для всех: она важнее кадра и видна даже у закрытого поста.
   const cover = post.cover?.status === 'ready' ? post.cover.url : null;
+  const embedThumb = post.embeds.find((e) => e.thumbnailUrl)?.thumbnailUrl;
+  const audioDuration = post.media.find((m) => m.kind === 'audio')?.durationSec;
   const picture =
-    cover ?? video?.posterUrl ?? (kind !== 'video' ? image?.url : null);
+    cover ??
+    video?.posterUrl ??
+    (kind === 'video' && !video ? embedThumb : null) ??
+    (kind !== 'video' ? image?.url : null);
   const duration =
     post.videoDurationSec ??
     video?.durationSec ??
@@ -101,6 +106,10 @@ export function Thumb({
           <Text style={styles.badge}>{formatDuration(duration)}</Text>
         ) : kind === 'photo' ? (
           <Text style={styles.badge}>▣ {post.mediaCount.image}</Text>
+        ) : kind === 'audio' ? (
+          <Text style={styles.badge}>
+            ♪ {audioDuration ? formatDuration(audioDuration) : t('Аудио')}
+          </Text>
         ) : kind === 'text' ? (
           <Text style={styles.badge}>{t('Текст')}</Text>
         ) : null}

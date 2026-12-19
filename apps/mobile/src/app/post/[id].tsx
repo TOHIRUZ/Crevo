@@ -261,7 +261,14 @@ function Watch({ post }: { post: FeedItem }) {
           </View>
         )}
 
-        {!post.locked && rest.length > 0 && <PostMedia media={rest} />}
+        {!post.locked && (rest.length > 0 || post.embeds.length > 0) && (
+          <PostMedia
+            media={rest}
+            embeds={post.embeds}
+            imageLayout={post.imageLayout}
+            slideSec={post.slideSec}
+          />
+        )}
 
         {!post.locked && (
           <Comments

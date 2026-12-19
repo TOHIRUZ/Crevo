@@ -13,7 +13,10 @@ export function dateText(iso: string) {
 export function mediaSummary(c: PostView['mediaCount']) {
   const parts: string[] = [];
   if (c.image) parts.push(`${c.image} фото`);
-  if (c.video) parts.push(`${c.video} видео`);
+  if (c.video || c.embed) parts.push(`${c.video + c.embed} видео`);
+  if (c.audio) parts.push(`${c.audio} аудио`);
+  if (c.file) parts.push(`файлов: ${c.file}`);
+  if (c.link) parts.push(`ссылок: ${c.link}`);
   return parts.join(', ');
 }
 

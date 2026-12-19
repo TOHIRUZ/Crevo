@@ -33,7 +33,7 @@ export type Route =
       /** Урок курса, для которого сохраняем позицию и прохождение. */
       progressLessonId?: string;
     }
-  | { name: 'photo'; url: string };
+  | { name: 'photo'; url: string; slides?: string[]; slideSec?: number };
 export type HomeTab = 'feed' | 'courses' | 'creators' | 'account';
 
 type Nav = {

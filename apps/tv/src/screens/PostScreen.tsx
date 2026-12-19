@@ -1,8 +1,9 @@
 import { Image } from 'expo-image';
-import type { MediaView, PostView } from '@crevo/shared';
+import type { EmbedView, MediaView, PostView } from '@crevo/shared';
 import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Focusable, TvButton } from '../components/Focusable';
+import { QrCode } from '../components/QrCode';
 import { Avatar, Loading, Message } from '../components/ui';
 import { api, ApiRequestError, errorText, type CreatorRef } from '../lib/api';
 import {
@@ -25,6 +26,8 @@ export function PostScreen({ id }: { id: string }) {
   const { push } = useNav();
   const [post, setPost] = useState<FullPost | null>(null);
   const [error, setError] = useState<unknown>(null);
+  /** Видео YouTube или ссылка, выбранная пультом: показываем QR для телефона. */
+  const [qr, setQr] = useState<EmbedView | null>(null);
 
   const active = useIsActive();
   const opened = useRef(false);
@@ -71,10 +74,22 @@ export function PostScreen({ id }: { id: string }) {
       startAt,
       progressPostId: m.id === mainVideo?.id ? post.id : undefined,
     });
+  const photos = post.media
+    .filter((m) => m.kind === 'image' && m.status === 'ready' && m.url)
+    .map((m) => m.url!);
+  const slideshow = post.imageLayout === 'slideshow' && photos.length > 1;
   const open = (m: MediaView) =>
-    m.kind === 'video'
+    m.kind === 'video' || m.kind === 'audio'
       ? play(m, m.id === mainVideo?.id ? resumeAt : 0)
-      : m.url && push({ name: 'photo', url: m.url });
+      : m.url &&
+        push({
+          name: 'photo',
+          url: m.url,
+          ...(slideshow ? { slides: photos, slideSec: post.slideSec } : {}),
+        });
+  // Файлы на ТВ не скачать: только упоминаем их.
+  const tiles = post.media.filter((m) => m.kind !== 'file');
+  const files = post.media.filter((m) => m.kind === 'file');
 
   // Абзацы можно выбрать пультом: иначе длинный текст на ТВ не прокрутить.
   const paragraphs = (post.body ?? '').split(/\n{2,}/).filter((p) => p.trim());
@@ -92,7 +107,9 @@ export function PostScreen({ id }: { id: string }) {
             }
             style={styles.by}
             radius={30}
-            autoFocus={post.locked || post.media.length === 0}
+            autoFocus={
+              post.locked || (tiles.length === 0 && post.embeds.length === 0)
+            }
           >
             <Avatar
               name={post.creator.displayName}
@@ -145,14 +162,29 @@ export function PostScreen({ id }: { id: string }) {
               />
             </View>
           ) : null}
-          {post.media.length > 0 && (
+          {slideshow && resumeAt === 0 ? (
+            <View style={styles.resumeRow}>
+              <TvButton
+                title="▶ Смотреть слайд-шоу"
+                onPress={() =>
+                  push({
+                    name: 'photo',
+                    url: photos[0],
+                    slides: photos,
+                    slideSec: post.slideSec,
+                  })
+                }
+              />
+            </View>
+          ) : null}
+          {(tiles.length > 0 || post.embeds.length > 0) && (
             <ScrollView
               horizontal
               style={{ marginHorizontal: -12 }}
               contentContainerStyle={styles.media}
               showsHorizontalScrollIndicator={false}
             >
-              {post.media.map((m, i) => (
+              {tiles.map((m, i) => (
                 <MediaTile
                   key={m.id}
                   media={m}
@@ -160,8 +192,40 @@ export function PostScreen({ id }: { id: string }) {
                   onPress={() => open(m)}
                 />
               ))}
+              {post.embeds.map((e, i) => (
+                <EmbedTile
+                  key={e.id}
+                  embed={e}
+                  autoFocus={tiles.length === 0 && i === 0}
+                  onPress={() => setQr(e)}
+                />
+              ))}
             </ScrollView>
           )}
+          {qr ? (
+            <View style={styles.qr}>
+              <View style={styles.qrCode}>
+                <QrCode value={qr.url} size={200} />
+              </View>
+              <View style={{ flex: 1, gap: 8 }}>
+                <Text style={styles.lockedTitle}>
+                  {qr.playerUrl
+                    ? 'Это видео играет на сайте площадки'
+                    : qr.title || 'Ссылка от автора'}
+                </Text>
+                <Text style={styles.meta}>
+                  Наведите камеру телефона на QR-код, чтобы открыть: {qr.url}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+          {files.length > 0 ? (
+            <Text style={styles.meta}>
+              📎 Файлы для скачивания ({files.length}):{' '}
+              {files.map((f) => f.fileName).join(', ')}. Скачать их можно на
+              сайте или в приложении на телефоне.
+            </Text>
+          ) : null}
           {paragraphs.map((p, i) => (
             <Focusable key={i} style={styles.paragraph} scale={1} radius={10}>
               <Text style={styles.text}>{p}</Text>
@@ -188,7 +252,13 @@ function MediaTile({
     <Focusable
       onPress={ready ? onPress : undefined}
       autoFocus={autoFocus}
-      label={media.kind === 'video' ? 'Смотреть видео' : 'Открыть фото'}
+      label={
+        media.kind === 'video'
+          ? 'Смотреть видео'
+          : media.kind === 'audio'
+            ? 'Слушать'
+            : 'Открыть фото'
+      }
       style={styles.tile}
     >
       {image && ready ? (
@@ -205,6 +275,18 @@ function MediaTile({
               ? 'Файл не удалось обработать'
               : 'Видео обрабатывается, загляните чуть позже'}
           </Text>
+        ) : media.kind === 'audio' ? (
+          <View style={{ alignItems: 'center', gap: 10 }}>
+            <View style={styles.play}>
+              <Text style={{ color: '#fff', fontSize: 30 }}>♪</Text>
+            </View>
+            <Text style={styles.tileNote} numberOfLines={2}>
+              {media.fileName.replace(/\.[a-z0-9]{1,5}$/i, '')}
+              {media.durationSec
+                ? ` · ${formatDuration(media.durationSec)}`
+                : ''}
+            </Text>
+          </View>
         ) : media.kind === 'video' ? (
           <View style={styles.play}>
             <Text style={{ color: '#fff', fontSize: 30, marginLeft: 5 }}>
@@ -217,7 +299,67 @@ function MediaTile({
   );
 }
 
+const PROVIDER: Record<string, string> = {
+  youtube: 'YouTube',
+  vimeo: 'Vimeo',
+  rutube: 'Rutube',
+  link: 'Ссылка',
+};
+
+/** Видео YouTube и ссылки: на ТВ встроенного плеера площадки нет, по нажатию показываем QR. */
+function EmbedTile({
+  embed,
+  onPress,
+  autoFocus,
+}: {
+  embed: EmbedView;
+  onPress: () => void;
+  autoFocus?: boolean;
+}) {
+  return (
+    <Focusable
+      onPress={onPress}
+      autoFocus={autoFocus}
+      label={embed.title || PROVIDER[embed.provider]}
+      style={styles.tile}
+    >
+      {embed.thumbnailUrl ? (
+        <Image
+          source={embed.thumbnailUrl}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+        />
+      ) : null}
+      <View style={styles.tileInner}>
+        <View
+          style={[
+            styles.play,
+            embed.provider === 'youtube' && { backgroundColor: '#ff0033' },
+          ]}
+        >
+          <Text style={{ color: '#fff', fontSize: 28 }}>
+            {embed.playerUrl ? '▶' : '🔗'}
+          </Text>
+        </View>
+        <Text style={[styles.tileNote, { color: '#fff' }]} numberOfLines={2}>
+          {embed.title || PROVIDER[embed.provider]}
+        </Text>
+      </View>
+    </Focusable>
+  );
+}
+
 const styles = StyleSheet.create({
+  qr: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 24,
+    padding: 20,
+    borderRadius: 18,
+    backgroundColor: c.surfaceAlt,
+    maxWidth: 820,
+  },
+  qrCode: { padding: 12, backgroundColor: '#fff', borderRadius: 12 },
   wrap: { padding: SAFE, gap: 14 },
   head: { gap: 10, maxWidth: 820 },
   by: {

@@ -19,6 +19,7 @@ const KINDS = [
   { id: '', label: 'Все' },
   { id: 'video', label: 'Видео' },
   { id: 'photo', label: 'Фото' },
+  { id: 'audio', label: 'Аудио' },
   { id: 'text', label: 'Тексты' },
 ] as const;
 

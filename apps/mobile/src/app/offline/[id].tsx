@@ -41,6 +41,7 @@ export default function OfflineWatch() {
           status: 'ready',
           contentType: 'video/mp4',
           fileName: '',
+          sizeBytes: 0,
           width: f.width,
           height: f.height,
           durationSec: f.durationSec,

@@ -1,0 +1,121 @@
+.list {
+  display: grid;
+  gap: 10px;
+}
+.item {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.thumb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 128px;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  font-size: 20px;
+  color: #fff;
+  background: var(--brand-gradient) center / cover no-repeat;
+}
+.thumb[data-provider='youtube'] {
+  background-color: #ff0033;
+}
+.thumb[data-provider='link'] {
+  color: var(--brand);
+  background: var(--surface-alt);
+}
+.body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+.meta {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.url {
+  font-size: 13.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--brand);
+}
+.tools {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tools button {
+  position: static;
+}
+.add {
+  display: flex;
+  gap: 10px;
+}
+.add input {
+  flex: 1;
+}
+.choices2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.inline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 14.5px;
+}
+.fileTile {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  padding: 12px;
+  text-align: center;
+  color: var(--muted);
+}
+.fileTile b {
+  font-size: 30px;
+  line-height: 1;
+}
+.fileTile span {
+  max-width: 100%;
+  font-size: 12.5px;
+  color: var(--foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-all;
+}
+@media (max-width: 560px) {
+  .item {
+    flex-wrap: wrap;
+  }
+  .thumb {
+    width: 96px;
+  }
+  .tools {
+    flex-direction: row;
+  }
+}
+.fileTile em {
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 800;
+  color: #fff;
+  background: var(--brand);
+}

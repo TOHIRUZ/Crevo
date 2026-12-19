@@ -92,7 +92,13 @@ function Screen({ route }: { route: Route }) {
     case 'lesson':
       return <LessonScreen id={route.id} />;
     case 'photo':
-      return <PhotoScreen url={route.url} />;
+      return (
+        <PhotoScreen
+          url={route.url}
+          slides={route.slides}
+          slideSec={route.slideSec}
+        />
+      );
   }
 }
 

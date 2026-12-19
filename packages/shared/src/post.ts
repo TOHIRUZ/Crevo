@@ -1,6 +1,19 @@
 import { z } from 'zod';
+import {
+  MAX_EMBEDS_PER_POST,
+  embedInputSchema,
+  embedViewSchema,
+} from './embed.js';
 import { MAX_MEDIA_PER_POST, mediaViewSchema } from './media.js';
 import { pollViewSchema } from './poll.js';
+
+/**
+ * Как показывать фото поста: gallery — листать вручную; slideshow — слайд-шоу, кадры
+ * сменяются сами (с плавным приближением), а первое аудио поста играет фоном как музыка.
+ */
+export const imageLayoutSchema = z.enum(['gallery', 'slideshow']);
+export type ImageLayout = z.infer<typeof imageLayoutSchema>;
+export const SLIDE_INTERVAL_SEC = { min: 2, max: 30, default: 5 } as const;
 
 export const postVisibilitySchema = z.enum([
   'public', // видят все, включая гостей
@@ -52,6 +65,15 @@ const postFieldsBase = z.object({
     .nullable(),
   /** Обложка (загруженная картинка): видна всем, даже без доступа к посту. null убирает. */
   coverMediaId: z.string().nullable(),
+  /** Видео YouTube/Vimeo/Rutube и ссылки, в порядке показа. Заменяют прежний список целиком. */
+  embeds: z.array(embedInputSchema).max(MAX_EMBEDS_PER_POST),
+  imageLayout: imageLayoutSchema,
+  /** Сколько секунд показывать кадр слайд-шоу. */
+  slideSec: z
+    .number()
+    .int()
+    .min(SLIDE_INTERVAL_SEC.min)
+    .max(SLIDE_INTERVAL_SEC.max),
 });
 
 const postFields = postFieldsBase.extend({
@@ -62,6 +84,9 @@ const postFields = postFieldsBase.extend({
   publishedAt: postFieldsBase.shape.publishedAt.optional(),
   coverMediaId: postFieldsBase.shape.coverMediaId.optional(),
   priceTiyin: postFieldsBase.shape.priceTiyin.optional(),
+  embeds: postFieldsBase.shape.embeds.default([]),
+  imageLayout: imageLayoutSchema.default('gallery'),
+  slideSec: postFieldsBase.shape.slideSec.default(SLIDE_INTERVAL_SEC.default),
 });
 
 /** Продавать можно только закрытый пост: открытый и так виден всем. */
@@ -102,7 +127,9 @@ export const reactionValueSchema = z.enum(['like', 'dislike']);
 export type ReactionValue = z.infer<typeof reactionValueSchema>;
 
 /** PUT /posts/:id/reaction. null снимает оценку. */
-export const setReactionSchema = z.object({ value: reactionValueSchema.nullable() });
+export const setReactionSchema = z.object({
+  value: reactionValueSchema.nullable(),
+});
 export type SetReactionInput = z.infer<typeof setReactionSchema>;
 
 /** Счётчики под постом. Видны всем, даже у закрытого поста; myReaction у гостя null. */
@@ -188,8 +215,22 @@ export const postViewSchema = z.object({
   body: z.string().nullable(),
   draft: z.boolean(),
   media: z.array(mediaViewSchema),
-  /** Сколько фото и видео в посте: видно и в закрытом посте («3 фото, 1 видео»). */
-  mediaCount: z.object({ image: z.number(), video: z.number() }),
+  /** Видео с YouTube/Vimeo/Rutube и ссылки. У закрытого поста пусто. */
+  embeds: z.array(embedViewSchema),
+  /**
+   * Сколько чего в посте: видно и в закрытом посте («3 фото, 1 видео, 2 файла»).
+   * embed: видео по ссылке (YouTube и др.), link: обычные ссылки.
+   */
+  mediaCount: z.object({
+    image: z.number(),
+    video: z.number(),
+    audio: z.number(),
+    file: z.number(),
+    embed: z.number(),
+    link: z.number(),
+  }),
+  imageLayout: imageLayoutSchema,
+  slideSec: z.number(),
   /** Длина первого видео в секундах (видна и у закрытого поста, как на обложке). */
   videoDurationSec: z.number().nullable(),
   /** Цена разовой покупки (только для сайта; приложение цены не показывает). */
@@ -205,13 +246,21 @@ export type PostView = z.infer<typeof postViewSchema>;
 
 /** PUT /posts/:id/progress: плеер сообщает, где остановился зритель. */
 export const watchProgressSchema = z.object({
-  positionSec: z.number().min(0).max(24 * 60 * 60),
-  durationSec: z.number().positive().max(24 * 60 * 60).nullable().optional(),
+  positionSec: z
+    .number()
+    .min(0)
+    .max(24 * 60 * 60),
+  durationSec: z
+    .number()
+    .positive()
+    .max(24 * 60 * 60)
+    .nullable()
+    .optional(),
 });
 export type WatchProgressInput = z.infer<typeof watchProgressSchema>;
 
 /** Разделы главной по типу поста. */
-export const postKindFilterSchema = z.enum(['video', 'photo', 'text']);
+export const postKindFilterSchema = z.enum(['video', 'photo', 'audio', 'text']);
 export type PostKindFilter = z.infer<typeof postKindFilterSchema>;
 
 // Скачивание видео в приложение для просмотра без интернета

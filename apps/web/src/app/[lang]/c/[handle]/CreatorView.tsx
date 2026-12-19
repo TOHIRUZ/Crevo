@@ -30,6 +30,7 @@ const TABS = [
   { id: 'all', label: 'Главная' },
   { id: 'video', label: 'Видео' },
   { id: 'photo', label: 'Фото' },
+  { id: 'audio', label: 'Аудио' },
   { id: 'text', label: 'Тексты' },
   { id: 'courses', label: 'Курсы' },
   { id: 'tiers', label: 'Подписка' },

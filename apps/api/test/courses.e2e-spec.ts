@@ -31,7 +31,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await db.$executeRawUnsafe(
-    'TRUNCATE "LessonProgress", "CoursePurchase", "CourseLesson", "CourseModule", "Course", "Media", "SubscriptionEvent", "LedgerEntry", "Payment", "PaymentMethod", "Subscription", "Tier", "CreatorProfile", "User" RESTART IDENTITY CASCADE',
+    'TRUNCATE "QuizAttempt", "HomeworkFile", "HomeworkSubmission", "LessonProgress", "CoursePurchase", "CourseLesson", "CourseModule", "Course", "Media", "SubscriptionEvent", "LedgerEntry", "Payment", "PaymentMethod", "Subscription", "Tier", "CreatorProfile", "User" RESTART IDENTITY CASCADE',
   );
 });
 
@@ -336,5 +336,244 @@ describe('онлайн-курсы', () => {
     expect(
       (await call('delete', `/courses/${s.courseId}`, s.token)).status,
     ).toBe(204);
+  });
+});
+
+describe('тесты и домашние задания', () => {
+  const quiz = {
+    passPercent: 60,
+    questions: [
+      {
+        id: 'q1',
+        text: 'Главный ингредиент плова?',
+        multiple: false,
+        options: [
+          { id: 'a', text: 'Рис', correct: true },
+          { id: 'b', text: 'Гречка', correct: false },
+        ],
+      },
+      {
+        id: 'q2',
+        text: 'Что кладут в зирвак?',
+        multiple: true,
+        options: [
+          { id: 'a', text: 'Морковь', correct: true },
+          { id: 'b', text: 'Лук', correct: true },
+          { id: 'c', text: 'Сахар', correct: false },
+        ],
+      },
+    ],
+  };
+
+  it('тест: без верных ответов у ученика, автопроверка, сдача отмечает урок', async () => {
+    const { token, lessonId, courseId } = await setup('paid');
+    const bad = await call('patch', `/lessons/${lessonId}`, token, {
+      quiz: {
+        ...quiz,
+        questions: [
+          {
+            ...quiz.questions[0],
+            options: [
+              { id: 'a', text: 'x', correct: false },
+              { id: 'b', text: 'y', correct: false },
+            ],
+          },
+        ],
+      },
+    });
+    expect(bad.status).toBe(400);
+    const saved = await call('patch', `/lessons/${lessonId}`, token, {
+      quiz,
+      homework: 'Приготовьте плов и пришлите фото',
+    });
+    expect(saved.status).toBe(200);
+    // Автор видит верные ответы.
+    expect(saved.body.quiz.questions[0].options[0].correct).toBe(true);
+
+    const student = await register('student@example.com');
+    // Урок закрыт: ни теста, ни задания, но в оглавлении видно, что они есть.
+    const locked = await call('get', `/lessons/${lessonId}`, student);
+    expect(locked.body.quiz).toBeNull();
+    expect(locked.body.homework).toBeNull();
+    expect(locked.body.hasQuiz).toBe(true);
+    expect(locked.body.hasHomework).toBe(true);
+    const denied = await call(
+      'post',
+      `/lessons/${lessonId}/quiz/attempts`,
+      student,
+      { answers: {} },
+    );
+    expect(denied.status).toBe(403);
+
+    const pm = await card(student);
+    const buy = await call('post', `/courses/${courseId}/purchase`, student, {
+      paymentMethodId: pm,
+    });
+    expect(buy.status).toBe(201);
+
+    const open = await call('get', `/lessons/${lessonId}`, student);
+    expect(open.body.quiz.questions[0].options[0].correct).toBeUndefined();
+    expect(open.body.quiz.best).toBeNull();
+    expect(open.body.homework.prompt).toContain('плов');
+
+    const fail = await call(
+      'post',
+      `/lessons/${lessonId}/quiz/attempts`,
+      student,
+      {
+        answers: { q1: ['a'], q2: ['a'] },
+      },
+    );
+    expect(fail.status).toBe(200);
+    expect(fail.body).toMatchObject({
+      correct: 1,
+      total: 2,
+      scorePercent: 50,
+      passed: false,
+      attempts: 1,
+    });
+    expect(fail.body.results).toEqual([
+      { questionId: 'q1', correct: true },
+      { questionId: 'q2', correct: false },
+    ]);
+    const pass = await call(
+      'post',
+      `/lessons/${lessonId}/quiz/attempts`,
+      student,
+      {
+        answers: { q1: ['a'], q2: ['b', 'a'] },
+      },
+    );
+    expect(pass.body).toMatchObject({
+      scorePercent: 100,
+      passed: true,
+      attempts: 2,
+      lessonCompleted: true,
+    });
+    // Более слабая попытка после сдачи не портит лучший результат.
+    const worse = await call(
+      'post',
+      `/lessons/${lessonId}/quiz/attempts`,
+      student,
+      { answers: {} },
+    );
+    expect(worse.body.best).toMatchObject({ scorePercent: 100, passed: true });
+
+    const course = await call('get', `/courses/${courseId}`, student);
+    const outline = course.body.modules[0].lessons[1];
+    expect(outline).toMatchObject({
+      myQuizPassed: true,
+      myProgress: { completed: true },
+    });
+  });
+
+  it('домашнее задание: файл, проверка автором, пересдача, принятую менять нельзя', async () => {
+    const { token, lessonId, courseId } = await setup('paid');
+    await call('patch', `/lessons/${lessonId}`, token, {
+      homework: 'Пришлите фото плова',
+    });
+    const student = await register('student@example.com');
+    const pm = await card(student);
+    await call('post', `/courses/${courseId}/purchase`, student, {
+      paymentMethodId: pm,
+    });
+
+    const empty = await call('put', `/lessons/${lessonId}/homework`, student, {
+      text: '',
+    });
+    expect(empty.status).toBe(400);
+
+    const bytes = Buffer.from('fake-jpeg');
+    const ticket = await call('post', '/homework/uploads', student, {
+      contentType: 'image/jpeg',
+      sizeBytes: bytes.length,
+      fileName: 'plov.jpg',
+    });
+    expect(ticket.status).toBe(201);
+    const fileId = ticket.body.file.id as string;
+    // Незагруженный файл сдать нельзя.
+    const early = await call('put', `/lessons/${lessonId}/homework`, student, {
+      fileIds: [fileId],
+    });
+    expect(early.status).toBe(400);
+    const u = new URL(ticket.body.upload.url);
+    const put = await request(app.getHttpServer())
+      .put(u.pathname + u.search)
+      .set('Content-Type', 'image/jpeg')
+      .send(bytes);
+    expect(put.status).toBe(200);
+    const done = await call(
+      'post',
+      `/homework/files/${fileId}/complete`,
+      student,
+    );
+    expect(done.status).toBe(200);
+    expect(done.body.url).toBeTruthy();
+
+    const sub = await call('put', `/lessons/${lessonId}/homework`, student, {
+      text: 'Вот мой плов',
+      fileIds: [fileId],
+    });
+    expect(sub.status).toBe(200);
+    expect(sub.body).toMatchObject({
+      status: 'submitted',
+      text: 'Вот мой плов',
+    });
+    expect(sub.body.files).toHaveLength(1);
+
+    // Чужой ученик не может прикрепить этот файл.
+    const other = await register('other@example.com');
+    const otherPm = await card(other);
+    await call('post', `/courses/${courseId}/purchase`, other, {
+      paymentMethodId: otherPm,
+    });
+    const steal = await call('put', `/lessons/${lessonId}/homework`, other, {
+      fileIds: [fileId],
+    });
+    expect(steal.status).toBe(400);
+
+    const list = await call('get', '/studio/homework?status=submitted', token);
+    expect(list.status).toBe(200);
+    expect(list.body.pending).toBe(1);
+    expect(list.body.items[0]).toMatchObject({
+      id: sub.body.id,
+      student: { displayName: 'student' },
+      lesson: { id: lessonId, homework: 'Пришлите фото плова' },
+    });
+    // Ученик не видит студию.
+    expect((await call('get', '/studio/homework', student)).status).toBe(403);
+
+    const ret = await call('patch', `/homework/${sub.body.id}`, token, {
+      status: 'returned',
+      feedback: 'Рис переварен',
+    });
+    expect(ret.body).toMatchObject({
+      status: 'returned',
+      feedback: 'Рис переварен',
+    });
+    const seen = await call('get', `/lessons/${lessonId}`, student);
+    expect(seen.body.homework.submission).toMatchObject({
+      status: 'returned',
+      feedback: 'Рис переварен',
+    });
+    expect(seen.body.myHomework).toBe('returned');
+
+    // Пересдача без файла: файл удаляется.
+    const again = await call('put', `/lessons/${lessonId}/homework`, student, {
+      text: 'Исправил',
+    });
+    expect(again.body).toMatchObject({ status: 'submitted', files: [] });
+    expect(await db.homeworkFile.count()).toBe(0);
+
+    await call('patch', `/homework/${sub.body.id}`, token, {
+      status: 'accepted',
+    });
+    const after = await call('get', `/lessons/${lessonId}`, student);
+    expect(after.body.myProgress.completed).toBe(true);
+    const locked = await call('put', `/lessons/${lessonId}/homework`, student, {
+      text: 'ещё',
+    });
+    expect(locked.status).toBe(409);
+    expect(locked.body.error).toBe('homework_accepted');
   });
 });

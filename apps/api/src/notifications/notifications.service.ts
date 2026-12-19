@@ -13,6 +13,7 @@ import {
   type PostPushData,
   type PushPlatform,
   type ReplyPushData,
+  type HomeworkPushData,
 } from '@crevo/shared';
 import { notFound } from '../common/errors.js';
 import {
@@ -236,6 +237,57 @@ export class NotificationsService
           ),
         ),
         body: cut(reply.body),
+        data,
+        sound: 'default' as const,
+        channelId: 'new-posts',
+      })),
+    );
+  }
+
+  /** Пуш ученику: автор проверил домашнее задание. Ошибка не мешает проверке. */
+  homeworkReviewedSoon(review: {
+    toUserId: string;
+    lessonId: string;
+    lessonTitle: string;
+    status: 'accepted' | 'returned';
+  }) {
+    void this.sendHomeworkReviewed(review).catch((err: unknown) =>
+      this.log.error(`Пуш о проверке ДЗ: ${String(err)}`),
+    );
+  }
+
+  async sendHomeworkReviewed(review: {
+    toUserId: string;
+    lessonId: string;
+    lessonTitle: string;
+    status: 'accepted' | 'returned';
+  }) {
+    const user = await this.db.user.findUnique({
+      where: { id: review.toUserId },
+      select: {
+        notifyPush: true,
+        deletedAt: true,
+        pushDevices: { select: { token: true, lang: true } },
+      },
+    });
+    if (!user || user.deletedAt || !user.notifyPush) return 0;
+    const data: HomeworkPushData = {
+      type: 'homework_reviewed',
+      lessonId: review.lessonId,
+      status: review.status,
+    };
+    return this.sendAll(
+      user.pushDevices.map((d) => ({
+        to: d.token,
+        title: cut(
+          translate(
+            asLang(d.lang),
+            review.status === 'accepted'
+              ? 'Домашнее задание принято'
+              : 'Домашнее задание вернули на доработку',
+          ),
+        ),
+        body: cut(review.lessonTitle),
         data,
         sound: 'default' as const,
         channelId: 'new-posts',

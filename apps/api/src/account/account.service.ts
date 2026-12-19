@@ -3,6 +3,7 @@ import { recordSubscriptionEvents } from '../analytics/subscription-events.js';
 import { verifyPassword } from '../auth/password.js';
 import { ApiError, conflict } from '../common/errors.js';
 import type { Viewer } from '../domain/access.js';
+import { HomeworkFilesService } from '../courses/homework-files.service.js';
 import { MediaService } from '../media/media.service.js';
 import { PaymentMethodsService } from '../payments/payment-methods.service.js';
 import { PayoutsService } from '../payouts/payouts.service.js';
@@ -31,6 +32,8 @@ export class AccountService {
     private readonly methods: PaymentMethodsService,
     @Inject(MediaService) private readonly media: MediaService,
     @Inject(PayoutsService) private readonly payouts: PayoutsService,
+    @Inject(HomeworkFilesService)
+    private readonly homeworkFiles: HomeworkFilesService,
   ) {}
 
   async deleteAccount(viewer: Viewer, password: string, now = new Date()) {
@@ -72,6 +75,21 @@ export class AccountService {
       ? await this.db.media.findMany({ where: { creatorId: profile.id } })
       : [];
 
+    // Работы учеников по курсам: личные данные, удаляем вместе с файлами.
+    // Удаляем и работы учеников по курсам этого автора: курсы уходят вместе с ним.
+    const homeworkWhere = {
+      OR: [
+        { userId: user.id },
+        ...(profile
+          ? [{ submission: { course: { creatorId: profile.id } } }]
+          : []),
+      ],
+    };
+    const homeworkFiles = await this.db.homeworkFile.findMany({
+      where: homeworkWhere,
+      select: { storageKey: true },
+    });
+
     await this.db.$transaction(async (tx) => {
       const ended = {
         status: 'expired' as const,
@@ -101,6 +119,9 @@ export class AccountService {
       await tx.watchProgress.deleteMany({ where: { userId: user.id } });
       await tx.watchLater.deleteMany({ where: { userId: user.id } });
       await tx.lessonProgress.deleteMany({ where: { userId: user.id } });
+      await tx.homeworkFile.deleteMany({ where: homeworkWhere });
+      await tx.homeworkSubmission.deleteMany({ where: { userId: user.id } });
+      await tx.quizAttempt.deleteMany({ where: { userId: user.id } });
       await tx.pushDevice.deleteMany({ where: { userId: user.id } });
 
       if (profile) {
@@ -146,6 +167,7 @@ export class AccountService {
 
     // Файлы в хранилище и в Mux удаляем после коммита: их не вернуть, а ошибка здесь не должна откатить удаление.
     await this.media.purge(files);
+    await this.homeworkFiles.purge(homeworkFiles);
     return { ok: true };
   }
 }

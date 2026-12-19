@@ -7,14 +7,18 @@ import {
   type CourseSummary,
   type CreateCourseInput,
   type CreateLessonInput,
+  type HomeworkStatus,
+  type LessonQuiz,
   type LessonOutline,
   type LessonProgressInput,
   type LessonView,
+  type QuizView,
   MAX_COURSE_LESSONS,
   MAX_COURSE_MODULES,
   type UpdateCourseInput,
   type UpdateLessonInput,
   courseRuleError,
+  lessonQuizSchema,
 } from '@crevo/shared';
 import { badRequest, conflict, forbidden, notFound } from '../common/errors.js';
 import { requireCreator } from '../creators/creators.service.js';
@@ -28,6 +32,7 @@ import {
 import { Prisma, type Media } from '../generated/prisma/client.js';
 import { MediaService } from '../media/media.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { HomeworkFilesService } from './homework-files.service.js';
 
 const creatorRef = {
   id: true,
@@ -53,6 +58,8 @@ const courseInclude = {
           moduleId: true,
           title: true,
           isPreview: true,
+          homework: true,
+          quiz: true,
           media: {
             orderBy: { position: 'asc' },
             select: { kind: true, durationSec: true },
@@ -91,13 +98,33 @@ type Context = {
   purchased: Set<string>;
   progress: Map<string, Progress>;
   students: Map<string, number>;
+  /** Статус домашнего задания зрителя по уроку. */
+  homework: Map<string, HomeworkStatus>;
+  /** Лучшая попытка теста зрителя по уроку и число попыток. */
+  quiz: Map<string, QuizBest>;
 };
+
+type QuizBest = {
+  scorePercent: number;
+  passed: boolean;
+  at: Date;
+  attempts: number;
+};
+
+/** Тест из базы (JSON). Испорченный или старый формат считаем отсутствующим. */
+export function parseQuiz(raw: unknown): LessonQuiz | null {
+  if (raw === null || raw === undefined) return null;
+  const parsed = lessonQuizSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
 
 @Injectable()
 export class CoursesService {
   constructor(
     @Inject(PrismaService) private readonly db: PrismaService,
     @Inject(MediaService) private readonly media: MediaService,
+    @Inject(HomeworkFilesService)
+    private readonly homeworkFiles: HomeworkFilesService,
   ) {}
 
   // ---------- Для зрителя ----------
@@ -242,6 +269,15 @@ export class CoursesService {
     const ctx = await this.context(viewer, [course]);
     const courseAccess = this.access(viewer, course, ctx);
     const access = canViewLesson(lesson, courseAccess);
+    const isOwner = viewer?.creatorProfileId === course.creatorId;
+    const quiz = parseQuiz(lesson.quiz);
+    const submission =
+      viewer && access.allowed && lesson.homework
+        ? await this.db.homeworkSubmission.findUnique({
+            where: { lessonId_userId: { lessonId, userId: viewer.userId } },
+            include: { files: { orderBy: { position: 'asc' } } },
+          })
+        : null;
     const flat = course.modules.flatMap((m) => m.lessons);
     const index = flat.findIndex((l) => l.id === lesson.id);
     const mod = course.modules.find((m) => m.id === lesson.moduleId)!;
@@ -261,6 +297,19 @@ export class CoursesService {
       total: flat.length,
       prevLessonId: index > 0 ? flat[index - 1].id : null,
       nextLessonId: index + 1 < flat.length ? flat[index + 1].id : null,
+      homework:
+        access.allowed && lesson.homework
+          ? {
+              prompt: lesson.homework,
+              submission: submission
+                ? await this.submissionView(submission)
+                : null,
+            }
+          : null,
+      quiz:
+        access.allowed && quiz
+          ? quizView(quiz, ctx.quiz.get(lesson.id) ?? null, isOwner)
+          : null,
       course: {
         id: course.id,
         title: course.title,
@@ -325,6 +374,58 @@ export class CoursesService {
       positionSec: saved.positionSec,
       durationSec: saved.durationSec,
       completed: Boolean(saved.completedAt),
+    };
+  }
+
+  /**
+   * Урок, открытый зрителю: для домашних заданий и тестов. Бросает 403 lesson_locked,
+   * если урок закрыт (не куплен, нет подписки).
+   */
+  async openLesson(viewer: Viewer, lessonId: string) {
+    const lesson = await this.db.courseLesson.findUnique({
+      where: { id: lessonId },
+    });
+    if (!lesson) throw notFound('Урок');
+    const course = await this.visibleCourse(viewer, lesson.courseId);
+    const ctx = await this.context(viewer, [course]);
+    if (!canViewLesson(lesson, this.access(viewer, course, ctx)).allowed)
+      throw forbidden('lesson_locked');
+    return { lesson, course, best: ctx.quiz.get(lessonId) ?? null };
+  }
+
+  /** Отметить урок пройденным (тест сдан, домашнее задание принято). Позицию видео не трогает. */
+  async markCompleted(
+    userId: string,
+    lesson: { id: string; courseId: string },
+    now = new Date(),
+  ) {
+    await this.db.lessonProgress.upsert({
+      where: { userId_lessonId: { userId, lessonId: lesson.id } },
+      create: {
+        userId,
+        lessonId: lesson.id,
+        courseId: lesson.courseId,
+        completedAt: now,
+      },
+      update: {},
+    });
+    await this.db.lessonProgress.updateMany({
+      where: { userId, lessonId: lesson.id, completedAt: null },
+      data: { completedAt: now },
+    });
+  }
+
+  async submissionView(
+    s: Prisma.HomeworkSubmissionGetPayload<{ include: { files: true } }>,
+  ) {
+    return {
+      id: s.id,
+      status: s.status,
+      text: s.text,
+      files: await Promise.all(s.files.map((f) => this.homeworkFiles.view(f))),
+      feedback: s.feedback,
+      submittedAt: s.submittedAt.toISOString(),
+      reviewedAt: s.reviewedAt?.toISOString() ?? null,
     };
   }
 
@@ -415,7 +516,14 @@ export class CoursesService {
     const course = await this.ownCourse(viewer, courseId);
     const sold = await this.db.coursePurchase.count({ where: { courseId } });
     if (sold > 0) throw conflict('course_has_students');
+    const homeworkFiles = await this.db.homeworkFile.findMany({
+      where: { submission: { courseId } },
+      select: { storageKey: true },
+    });
     const files = await this.db.$transaction(async (tx) => {
+      await tx.homeworkFile.deleteMany({
+        where: { submission: { courseId } },
+      });
       const items = await tx.media.findMany({
         where: {
           OR: [
@@ -431,6 +539,7 @@ export class CoursesService {
       return items;
     });
     await this.media.purge(files);
+    await this.homeworkFiles.purge(homeworkFiles);
   }
 
   async addModule(viewer: Viewer, courseId: string, title: string) {
@@ -522,10 +631,16 @@ export class CoursesService {
     });
     if (total >= MAX_COURSE_LESSONS) throw badRequest('too_many_lessons');
     const position = await this.db.courseLesson.count({ where: { moduleId } });
-    const { mediaIds, ...data } = input;
+    const { mediaIds, quiz, ...data } = input;
     const lesson = await this.db.$transaction(async (tx) => {
       const created = await tx.courseLesson.create({
-        data: { ...data, moduleId, courseId: mod.courseId, position },
+        data: {
+          ...data,
+          quiz: quiz ?? Prisma.DbNull,
+          moduleId,
+          courseId: mod.courseId,
+          position,
+        },
       });
       await this.media.attachToLesson(
         tx,
@@ -544,9 +659,15 @@ export class CoursesService {
     input: UpdateLessonInput,
   ) {
     const lesson = await this.ownLesson(viewer, lessonId);
-    const { mediaIds, ...data } = input;
+    const { mediaIds, quiz, ...data } = input;
     const dropped = await this.db.$transaction(async (tx) => {
-      await tx.courseLesson.update({ where: { id: lessonId }, data });
+      await tx.courseLesson.update({
+        where: { id: lessonId },
+        data: {
+          ...data,
+          ...(quiz === undefined ? {} : { quiz: quiz ?? Prisma.DbNull }),
+        },
+      });
       return mediaIds
         ? this.media.attachToLesson(
             tx,
@@ -562,7 +683,14 @@ export class CoursesService {
 
   async removeLesson(viewer: Viewer, lessonId: string) {
     const lesson = await this.ownLesson(viewer, lessonId);
+    const homeworkFiles = await this.db.homeworkFile.findMany({
+      where: { submission: { lessonId } },
+      select: { storageKey: true },
+    });
     const files = await this.db.$transaction(async (tx) => {
+      await tx.homeworkFile.deleteMany({
+        where: { submission: { lessonId } },
+      });
       const items = await tx.media.findMany({ where: { lessonId } });
       await tx.media.deleteMany({
         where: { id: { in: items.map((m) => m.id) } },
@@ -571,6 +699,7 @@ export class CoursesService {
       return items;
     });
     await this.media.purge(files);
+    await this.homeworkFiles.purge(homeworkFiles);
     await this.unpublishIfEmpty(lesson.courseId);
   }
 
@@ -619,36 +748,74 @@ export class CoursesService {
   ): Promise<Context> {
     const ids = rows.map((r) => r.id);
     const creatorIds = [...new Set(rows.map((r) => r.creatorId))];
-    const [subs, bought, progress, students] = await Promise.all([
-      viewer && creatorIds.length
-        ? this.db.subscription.findMany({
-            where: {
-              subscriberId: viewer.userId,
-              creatorId: { in: creatorIds },
-            },
-            include: { tier: { select: { level: true } } },
-          })
-        : [],
-      viewer && ids.length
-        ? this.db.coursePurchase.findMany({
-            where: { userId: viewer.userId, courseId: { in: ids } },
-            select: { courseId: true },
-          })
-        : [],
-      viewer && ids.length
-        ? this.db.lessonProgress.findMany({
-            where: { userId: viewer.userId, courseId: { in: ids } },
-          })
-        : [],
-      ids.length
-        ? this.db.$queryRaw<{ courseId: string; n: bigint }[]>`
+    const [subs, bought, progress, students, homework, attempts] =
+      await Promise.all([
+        viewer && creatorIds.length
+          ? this.db.subscription.findMany({
+              where: {
+                subscriberId: viewer.userId,
+                creatorId: { in: creatorIds },
+              },
+              include: { tier: { select: { level: true } } },
+            })
+          : [],
+        viewer && ids.length
+          ? this.db.coursePurchase.findMany({
+              where: { userId: viewer.userId, courseId: { in: ids } },
+              select: { courseId: true },
+            })
+          : [],
+        viewer && ids.length
+          ? this.db.lessonProgress.findMany({
+              where: { userId: viewer.userId, courseId: { in: ids } },
+            })
+          : [],
+        ids.length
+          ? this.db.$queryRaw<{ courseId: string; n: bigint }[]>`
             SELECT "courseId", COUNT(DISTINCT "userId") AS n FROM (
               SELECT "courseId", "userId" FROM "CoursePurchase" WHERE "courseId" = ANY(${ids})
               UNION
               SELECT "courseId", "userId" FROM "LessonProgress" WHERE "courseId" = ANY(${ids})
             ) s GROUP BY "courseId"`
-        : [],
-    ]);
+          : [],
+        viewer && ids.length
+          ? this.db.homeworkSubmission.findMany({
+              where: { userId: viewer.userId, courseId: { in: ids } },
+              select: { lessonId: true, status: true },
+            })
+          : [],
+        viewer && ids.length
+          ? this.db.quizAttempt.findMany({
+              where: { userId: viewer.userId, courseId: { in: ids } },
+              select: {
+                lessonId: true,
+                scorePercent: true,
+                passed: true,
+                createdAt: true,
+              },
+              orderBy: { createdAt: 'asc' },
+            })
+          : [],
+      ]);
+    const quiz = new Map<string, QuizBest>();
+    for (const a of attempts) {
+      const prev = quiz.get(a.lessonId);
+      const better =
+        !prev ||
+        (a.passed && !prev.passed) ||
+        (a.passed === prev.passed && a.scorePercent > prev.scorePercent);
+      quiz.set(
+        a.lessonId,
+        better
+          ? {
+              scorePercent: a.scorePercent,
+              passed: a.passed,
+              at: a.createdAt,
+              attempts: (prev?.attempts ?? 0) + 1,
+            }
+          : { ...prev, attempts: prev.attempts + 1 },
+      );
+    }
     return {
       subs: new Map(
         subs.map((s) => [
@@ -663,6 +830,8 @@ export class CoursesService {
       purchased: new Set(bought.map((b) => b.courseId)),
       progress: new Map(progress.map((p) => [p.lessonId, p])),
       students: new Map(students.map((s) => [s.courseId, Number(s.n)])),
+      homework: new Map(homework.map((h) => [h.lessonId, h.status])),
+      quiz,
     };
   }
 
@@ -703,6 +872,10 @@ export class CoursesService {
         video: lesson.media.filter((m) => m.kind === 'video').length,
       },
       locked: !canViewLesson(lesson, courseAccess).allowed,
+      hasHomework: Boolean(lesson.homework),
+      hasQuiz: Boolean(parseQuiz(lesson.quiz)),
+      myHomework: ctx.homework.get(lesson.id) ?? null,
+      myQuizPassed: ctx.quiz.get(lesson.id)?.passed ?? null,
       myProgress: p
         ? {
             positionSec: p.positionSec,
@@ -853,4 +1026,33 @@ function sameSet(a: string[], b: string[]) {
   if (a.length !== b.length || new Set(a).size !== a.length) return false;
   const set = new Set(b);
   return a.every((x) => set.has(x));
+}
+
+/** Тест для показа: ученику без верных ответов, автору с ними. */
+function quizView(
+  quiz: LessonQuiz,
+  best: QuizBest | null,
+  withAnswers: boolean,
+): QuizView {
+  return {
+    passPercent: quiz.passPercent,
+    questions: quiz.questions.map((q) => ({
+      id: q.id,
+      text: q.text,
+      multiple: q.multiple,
+      options: q.options.map((o) =>
+        withAnswers
+          ? { id: o.id, text: o.text, correct: o.correct }
+          : { id: o.id, text: o.text },
+      ),
+    })),
+    best: best
+      ? {
+          scorePercent: best.scorePercent,
+          passed: best.passed,
+          at: best.at.toISOString(),
+        }
+      : null,
+    attempts: best?.attempts ?? 0,
+  };
 }

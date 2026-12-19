@@ -10,6 +10,8 @@ import {
   Text,
   View,
 } from 'react-native';
+import type { CourseSummary } from '@crevo/shared';
+import { CourseCard } from '../../components/CourseCard';
 import { VideoCard } from '../../components/VideoCard';
 import { formatSize, useDownloads } from '../../lib/downloads';
 import { api, type FeedItem, type Page } from '../../lib/api';
@@ -59,6 +61,7 @@ export const SHELVES: Shelf[] = [
 export default function LibraryScreen() {
   const c = useColors();
   const [data, setData] = useState<Record<string, FeedItem[] | null>>({});
+  const [courses, setCourses] = useState<CourseSummary[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const downloads = useDownloads();
 
@@ -73,6 +76,10 @@ export default function LibraryScreen() {
       }),
     );
     setData(Object.fromEntries(entries));
+    const mine = await api<{ items: CourseSummary[] }>('/me/courses').catch(
+      () => null,
+    );
+    setCourses(mine?.items ?? []);
   }, []);
 
   useFocusEffect(
@@ -122,6 +129,25 @@ export default function LibraryScreen() {
           </View>
           <Ionicons name="chevron-forward" size={18} color={c.muted} />
         </Pressable>
+      )}
+      {courses.length > 0 && (
+        <View style={styles.shelf}>
+          <View style={styles.head}>
+            <Ionicons name="school-outline" size={22} color={c.brand} />
+            <Text style={[styles.title, { color: c.text }]}>
+              {t('Мои курсы')}
+            </Text>
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 12, paddingHorizontal: 16 }}
+          >
+            {courses.map((course) => (
+              <CourseCard key={course.id} course={course} width={240} />
+            ))}
+          </ScrollView>
+        </View>
       )}
       {SHELVES.map((s) => {
         const items = data[s.key];

@@ -19,6 +19,8 @@ export type Route =
   | { name: 'home'; tab?: HomeTab }
   | { name: 'creator'; handle: string }
   | { name: 'post'; id: string }
+  | { name: 'course'; id: string }
+  | { name: 'lesson'; id: string }
   | {
       name: 'player';
       media: MediaView;
@@ -27,9 +29,11 @@ export type Route =
       startAt?: number;
       /** Пост, для которого сохраняем позицию (только главное видео поста). */
       progressPostId?: string;
+      /** Урок курса, для которого сохраняем позицию и прохождение. */
+      progressLessonId?: string;
     }
   | { name: 'photo'; url: string };
-export type HomeTab = 'feed' | 'creators' | 'account';
+export type HomeTab = 'feed' | 'courses' | 'creators' | 'account';
 
 type Nav = {
   stack: Route[];

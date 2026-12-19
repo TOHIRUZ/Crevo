@@ -1,5 +1,6 @@
 import { t, fmtDate } from '../../../lib/i18n';
 import type { PostView } from '@crevo/shared';
+import { plural } from '../_watch/format';
 
 export const visibilityLabels = {
   public: 'Открыт всем',
@@ -26,6 +27,15 @@ export function postStatus(p: Pick<PostView, 'draft' | 'publishedAt'>) {
 export function mediaSummary(c: PostView['mediaCount']) {
   const parts = [];
   if (c.image) parts.push(t('{0} фото', c.image));
-  if (c.video) parts.push(t('{0} видео', c.video));
+  if (c.video || c.embed) parts.push(t('{0} видео', c.video + c.embed));
+  if (c.audio) parts.push(t('{0} аудио', c.audio));
+  if (c.file)
+    parts.push(
+      `${c.file} ${plural(c.file, t('файл'), t('файла'), t('файлов'))}`,
+    );
+  if (c.link)
+    parts.push(
+      `${c.link} ${plural(c.link, t('ссылка'), t('ссылки'), t('ссылок'))}`,
+    );
   return parts.join(', ');
 }

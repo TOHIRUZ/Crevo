@@ -13,6 +13,8 @@ import {
 } from 'react-native';
 import type { PostView } from '@crevo/shared';
 import { Avatar } from '../../components/Avatar';
+import { LiveShelf } from '../../components/LiveCard';
+import { useLiveLists } from '../../lib/live';
 import { VideoCard } from '../../components/VideoCard';
 import { ErrorBox, Loading, Message } from '../../components/ui';
 import {
@@ -39,6 +41,7 @@ export default function CreatorScreen() {
   const { handle } = useLocalSearchParams<{ handle: string }>();
   const [creator, setCreator] = useState<CreatorPage | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const lives = useLiveLists(handle);
   const posts = usePaged<PostView>(
     handle ? `/creators/${encodeURIComponent(handle)}/posts` : null,
   );
@@ -180,6 +183,11 @@ export default function CreatorScreen() {
               </View>
             </View>
             {posts.error ? <ErrorBox text={errorText(posts.error)} /> : null}
+            {lives && (lives.live.length > 0 || lives.upcoming.length > 0) && (
+              <View style={{ marginHorizontal: -12 }}>
+                <LiveShelf lists={lives} title={t('Эфиры')} withUpcoming />
+              </View>
+            )}
           </View>
         }
         ListEmptyComponent={

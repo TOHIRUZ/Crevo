@@ -26,7 +26,8 @@ export interface PresignedPut {
 
 export interface ObjectStorage {
   presignPut(key: string, contentType: string): Promise<PresignedPut>;
-  presignGet(key: string, ttlSec: number): Promise<string>;
+  /** downloadAs: отдать файл на скачивание под этим именем (Content-Disposition: attachment). */
+  presignGet(key: string, ttlSec: number, downloadAs?: string): Promise<string>;
   /** Размер загруженного объекта или null, если его нет. */
   size(key: string): Promise<number | null>;
   delete(key: string): Promise<void>;
@@ -34,6 +35,13 @@ export interface ObjectStorage {
 
 /** Сколько живёт ссылка на загрузку файла. */
 const PUT_TTL_SEC = 60 * 60;
+
+/** Content-Disposition для скачивания: ASCII-запасное имя и полное в UTF-8 (RFC 6266). */
+export function attachmentDisposition(name: string) {
+  const clean = name.replace(/[\r\n"\\/]/g, '_').slice(0, 200) || 'file';
+  const ascii = clean.replace(/[^\x20-\x7e]/g, '_');
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(clean)}`;
+}
 
 export class S3Storage implements ObjectStorage {
   private readonly s3: S3Client;
@@ -95,10 +103,24 @@ export class S3Storage implements ObjectStorage {
     return { url, headers: { 'Content-Type': contentType } };
   }
 
-  presignGet(key: string, ttlSec: number): Promise<string> {
+  presignGet(
+    key: string,
+    ttlSec: number,
+    downloadAs?: string,
+  ): Promise<string> {
     return getSignedUrl(
       this.s3,
-      new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+      new GetObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        ...(downloadAs !== undefined
+          ? {
+              ResponseContentDisposition: attachmentDisposition(downloadAs),
+              // Файл не откроется в браузере как страница, даже если внутри HTML.
+              ResponseContentType: 'application/octet-stream',
+            }
+          : {}),
+      }),
       { expiresIn: ttlSec },
     );
   }
@@ -142,10 +164,19 @@ export class LocalStorage implements ObjectStorage {
       .digest('base64url');
   }
 
-  private url(method: 'GET' | 'PUT', key: string, ttlSec: number) {
+  private url(
+    method: 'GET' | 'PUT',
+    key: string,
+    ttlSec: number,
+    downloadAs?: string,
+  ) {
     const exp = Math.floor(Date.now() / 1000) + ttlSec;
     const sig = this.sign(method, key, exp);
-    return `${this.publicApiUrl}/media/local/${encodeURIComponent(key)}?exp=${exp}&sig=${sig}`;
+    const dl =
+      downloadAs !== undefined
+        ? `&download=${encodeURIComponent(downloadAs || 'file')}`
+        : '';
+    return `${this.publicApiUrl}/media/local/${encodeURIComponent(key)}?exp=${exp}&sig=${sig}${dl}`;
   }
 
   verify(method: 'GET' | 'PUT', key: string, exp: string, sig: string) {
@@ -171,8 +202,12 @@ export class LocalStorage implements ObjectStorage {
     });
   }
 
-  presignGet(key: string, ttlSec: number): Promise<string> {
-    return Promise.resolve(this.url('GET', key, ttlSec));
+  presignGet(
+    key: string,
+    ttlSec: number,
+    downloadAs?: string,
+  ): Promise<string> {
+    return Promise.resolve(this.url('GET', key, ttlSec, downloadAs));
   }
 
   async write(key: string, body: Readable, maxBytes: number) {

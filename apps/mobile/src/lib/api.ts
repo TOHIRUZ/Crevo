@@ -78,7 +78,8 @@ export class ApiRequestError extends Error {
 const errorTexts: Record<string, string> = {
   email_taken: 'Этот email уже зарегистрирован. Попробуйте войти.',
   invalid_credentials: 'Неверный email или пароль.',
-  account_blocked: 'Аккаунт заблокирован администрацией Crevo. Если это ошибка, напишите в поддержку.',
+  account_blocked:
+    'Аккаунт заблокирован администрацией Crevo. Если это ошибка, напишите в поддержку.',
   unauthorized: 'Сессия истекла. Войдите снова.',
   invalid_password: 'Неверный пароль.',
   balance_not_paid_out:
@@ -92,6 +93,8 @@ const errorTexts: Record<string, string> = {
   download_failed:
     'Загрузка прервалась. Проверьте интернет и попробуйте ещё раз.',
   no_video: 'В этом посте нет видео.',
+  chat_too_fast: 'Слишком часто. Подождите пару секунд.',
+  live_not_running: 'Эфир сейчас не идёт.',
 };
 
 export function errorText(err: unknown): string {

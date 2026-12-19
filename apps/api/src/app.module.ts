@@ -6,12 +6,15 @@ import { AnalyticsModule } from './analytics/analytics.module.js';
 import { AccountModule } from './account/account.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { PrismaExceptionFilter } from './common/prisma-exception.filter.js';
+import { CoursesModule } from './courses/courses.module.js';
 import { CreatorsModule } from './creators/creators.module.js';
 import { HealthModule } from './health/health.module.js';
 import { MediaModule } from './media/media.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { PayoutsModule } from './payouts/payouts.module.js';
+import { PollsModule } from './polls/polls.module.js';
+import { LiveModule } from './live/live.module.js';
 import { PostsModule } from './posts/posts.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { SeoModule } from './seo/seo.module.js';
@@ -30,6 +33,9 @@ import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
     SubscriptionsModule,
     MediaModule,
     PostsModule,
+    CoursesModule,
+    PollsModule,
+    LiveModule,
     NotificationsModule,
     AnalyticsModule,
     SeoModule,

@@ -75,10 +75,11 @@ export function audienceText(post: PostView) {
   return t('Для подписчиков');
 }
 
-/** Какой это пост для обложки: видео, фото или текст. */
-export function postKind(post: PostView): 'video' | 'photo' | 'text' {
-  if (post.mediaCount.video > 0) return 'video';
+/** Какой это пост для обложки: видео (своё или YouTube и др.), фото, аудио или текст. */
+export function postKind(post: PostView): 'video' | 'photo' | 'audio' | 'text' {
+  if (post.mediaCount.video > 0 || post.mediaCount.embed > 0) return 'video';
   if (post.mediaCount.image > 0) return 'photo';
+  if (post.mediaCount.audio > 0) return 'audio';
   return 'text';
 }
 

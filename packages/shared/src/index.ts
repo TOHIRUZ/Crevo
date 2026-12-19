@@ -10,3 +10,7 @@ export * from './notification.js';
 export * from './i18n.js';
 export * from './analytics.js';
 export * from './admin.js';
+export * from './course.js';
+export * from './poll.js';
+export * from './live.js';
+export * from './embed.js';

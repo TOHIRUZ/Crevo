@@ -3,7 +3,7 @@
 import { useT, fmtDate } from '../../../../lib/i18n';
 import Link from 'next/link';
 import { use, useCallback, useEffect, useState, type ReactNode } from 'react';
-import type { PostView } from '@crevo/shared';
+import type { CourseSummary, PostView } from '@crevo/shared';
 import {
   api,
   ApiRequestError,
@@ -15,11 +15,14 @@ import {
 import f from '../../_auth/form.module.css';
 import { Avatar } from '../../_site/Avatar';
 import { plural, postKind, type WatchItem } from '../../_watch/format';
+import { LiveRow, useLiveLists } from '../../_live/LiveCards';
 import { LoadMore, SkeletonGrid } from '../../_watch/Lists';
 import { useSignedIn } from '../../_watch/session';
 import { VideoCard } from '../../_watch/VideoCard';
 import c from '../../_watch/cards.module.css';
 import s from './creator.module.css';
+import { CourseCard } from '../../_course/CourseCard';
+import cs from '../../_course/course.module.css';
 
 type Page = { items: PostView[]; nextCursor: string | null };
 
@@ -27,7 +30,9 @@ const TABS = [
   { id: 'all', label: 'Главная' },
   { id: 'video', label: 'Видео' },
   { id: 'photo', label: 'Фото' },
+  { id: 'audio', label: 'Аудио' },
   { id: 'text', label: 'Тексты' },
+  { id: 'courses', label: 'Курсы' },
   { id: 'tiers', label: 'Подписка' },
 ] as const;
 type Tab = (typeof TABS)[number]['id'];
@@ -43,8 +48,10 @@ export function CreatorView({
     .replace(/^@/, '')
     .toLowerCase();
   const signedIn = useSignedIn();
+  const lives = useLiveLists(handle, signedIn !== null);
   const [creator, setCreator] = useState<CreatorPage | null>(null);
   const [posts, setPosts] = useState<PostView[] | null>(null);
+  const [courses, setCourses] = useState<CourseSummary[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -67,10 +74,15 @@ export function CreatorView({
         auth: true,
       }),
       fetchPosts(null),
+      api<{ items: CourseSummary[] }>(
+        `/creators/${encodeURIComponent(handle)}/courses`,
+        { auth: true },
+      ).catch(() => ({ items: [] as CourseSummary[] })),
     ])
-      .then(([cr, page]) => {
+      .then(([cr, page, cs]) => {
         if (cancelled) return;
         setCreator(cr);
+        setCourses(cs.items);
         setPosts(page.items);
         setCursor(page.nextCursor);
         document.title = `${cr.displayName} (@${cr.handle}) · Crevo`;
@@ -222,22 +234,37 @@ export function CreatorView({
         </div>
       )}
 
+      <LiveRow lists={lives} title={t('Эфиры')} withUpcoming />
+
       <div className={s.tabs} role="tablist">
-        {TABS.map((x) => (
-          <button
-            key={x.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === x.id}
-            className={`${s.tab} ${tab === x.id ? s.tabOn : ''}`}
-            onClick={() => setTab(x.id)}
-          >
-            {t(x.label)}
-          </button>
-        ))}
+        {TABS.filter((x) => x.id !== 'courses' || courses.length > 0).map(
+          (x) => (
+            <button
+              key={x.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === x.id}
+              className={`${s.tab} ${tab === x.id ? s.tabOn : ''}`}
+              onClick={() => setTab(x.id)}
+            >
+              {t(x.label)}
+            </button>
+          ),
+        )}
       </div>
 
-      {tab === 'tiers' ? (
+      {(tab === 'courses' || (tab === 'all' && courses.length > 0)) && (
+        <section className={s.courses}>
+          {tab === 'all' && <h2 className={s.coursesTitle}>{t('Курсы')}</h2>}
+          <div className={cs.grid}>
+            {(tab === 'all' ? courses.slice(0, 3) : courses).map((course) => (
+              <CourseCard key={course.id} course={course} showAuthor={false} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {tab === 'courses' ? null : tab === 'tiers' ? (
         <section id="tiers" className={s.tiers}>
           {creator.tiers.length === 0 && (
             <div className={s.empty}>{t('Автор ещё не открыл подписку.')}</div>
@@ -266,7 +293,7 @@ export function CreatorView({
           ))}
         </div>
       )}
-      {tab !== 'tiers' && cursor && (
+      {tab !== 'tiers' && tab !== 'courses' && cursor && (
         <LoadMore onMore={() => void more()} loading={loadingMore} />
       )}
     </div>

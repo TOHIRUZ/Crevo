@@ -10,9 +10,11 @@ import {
   Text,
   View,
 } from 'react-native';
+import { LiveShelf } from '../../components/LiveCard';
 import { VideoCard } from '../../components/VideoCard';
 import { ErrorBox, Loading, Message } from '../../components/ui';
 import { api, errorText, type FeedItem } from '../../lib/api';
+import { useLiveLists } from '../../lib/live';
 import { useColors } from '../../lib/theme';
 import { usePaged } from '../../lib/usePaged';
 
@@ -30,6 +32,7 @@ export default function HomeScreen() {
   const list = usePaged<FeedItem>(kind ? `/explore?kind=${kind}` : '/explore');
   const [resume, setResume] = useState<FeedItem[]>([]);
   const [fresh, setFresh] = useState<FeedItem[]>([]);
+  const lives = useLiveLists(undefined, list.refreshing);
 
   useEffect(() => {
     api<{ items: FeedItem[] }>('/me/continue?limit=8')
@@ -93,6 +96,7 @@ export default function HomeScreen() {
             })}
           </ScrollView>
           {list.error ? <ErrorBox text={errorText(list.error)} /> : null}
+          {!kind && <LiveShelf lists={lives} title={t('Сейчас в эфире')} />}
           {!kind && fresh.length > 0 && (
             <View style={[styles.shelf, { borderBottomColor: c.line }]}>
               <Pressable

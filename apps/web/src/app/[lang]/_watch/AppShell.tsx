@@ -14,11 +14,13 @@ import {
 import { creatorPath } from '../../../lib/api';
 import { Avatar } from '../_site/Avatar';
 import {
+  CapIcon,
   CardIcon,
   ClockIcon,
   CloseIcon,
   HistoryIcon,
   HomeIcon,
+  LiveIcon,
   MenuIcon,
   PlusIcon,
   ResumeIcon,
@@ -36,6 +38,8 @@ const MAIN = [
   { href: '/browse', label: 'Главная', short: 'Главная', icon: HomeIcon },
   { href: '/new', label: 'Новое', short: 'Новое', icon: SparkIcon },
   { href: '/feed', label: 'Подписки', short: 'Подписки', icon: SubsIcon },
+  { href: '/courses', label: 'Курсы', short: 'Курсы', icon: CapIcon },
+  { href: '/live', label: 'Прямые эфиры', short: 'Эфиры', icon: LiveIcon },
 ];
 const LIBRARY = [
   {
@@ -99,7 +103,10 @@ function Shell({ children }: { children: ReactNode }) {
 
   const isActive = (href: string) =>
     pathname === href ||
-    (href !== '/browse' && pathname.startsWith(`${href}/`));
+    (href !== '/browse' && pathname.startsWith(`${href}/`)) ||
+    // Страницы курса и урока относятся к разделу «Курсы».
+    (href === '/courses' &&
+      (pathname.startsWith('/course/') || pathname.startsWith('/lesson/')));
   const me = session?.me;
   const isCreator = Boolean(me?.creatorProfile);
 
@@ -251,7 +258,7 @@ function Shell({ children }: { children: ReactNode }) {
       <div className={s.body}>
         <aside className={s.side}>{nav}</aside>
         <aside className={s.rail} aria-label={t('Разделы')}>
-          {[...MAIN, ...LIBRARY.slice(1)].map((item) => (
+          {[...MAIN, LIBRARY[1]].map((item) => (
             <Link
               key={item.href}
               href={item.href}
@@ -289,16 +296,19 @@ function Shell({ children }: { children: ReactNode }) {
       </div>
 
       <nav className={s.tabs} aria-label={t('Разделы')}>
-        {[...MAIN, ...LIBRARY.slice(1)].map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={`${s.tab} ${isActive(item.href) ? s.tabActive : ''}`}
-          >
-            <item.icon size={22} />
-            <span>{t(item.short)}</span>
-          </Link>
-        ))}
+        {/* Внизу на телефоне помещается пять вкладок: «Новое» и «История» остаются в меню. */}
+        {[...MAIN.filter((item) => item.href !== '/new'), LIBRARY[1]].map(
+          (item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`${s.tab} ${isActive(item.href) ? s.tabActive : ''}`}
+            >
+              <item.icon size={22} />
+              <span>{t(item.short)}</span>
+            </Link>
+          ),
+        )}
       </nav>
     </div>
   );

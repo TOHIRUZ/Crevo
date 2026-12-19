@@ -17,7 +17,9 @@ export const registerPushDeviceSchema = z.object({
 });
 export type RegisterPushDeviceInput = z.infer<typeof registerPushDeviceSchema>;
 
-export const unregisterPushDeviceSchema = z.object({ token: z.string().min(1) });
+export const unregisterPushDeviceSchema = z.object({
+  token: z.string().min(1),
+});
 export type UnregisterPushDeviceInput = z.infer<
   typeof unregisterPushDeviceSchema
 >;
@@ -52,4 +54,10 @@ export type ReplyPushData = {
   type: 'comment_reply';
   postId: string;
   commentId: string;
+};
+/** Пуш о проверке домашнего задания: приложение открывает урок. */
+export type HomeworkPushData = {
+  type: 'homework_reviewed';
+  lessonId: string;
+  status: 'accepted' | 'returned';
 };

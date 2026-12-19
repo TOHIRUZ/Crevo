@@ -16,11 +16,13 @@ export function PlayerScreen({
   title,
   startAt = 0,
   progressPostId,
+  progressLessonId,
 }: {
   media: MediaView;
   title: string;
   startAt?: number;
   progressPostId?: string;
+  progressLessonId?: string;
 }) {
   const player = useVideoPlayer(
     {
@@ -43,11 +45,16 @@ export function PlayerScreen({
   useEffect(() => {
     const duration = () => (player.duration > 0 ? player.duration : null);
     const save = (positionSec: number, force: boolean) => {
-      if (!progressPostId) return;
+      const path = progressLessonId
+        ? `/lessons/${encodeURIComponent(progressLessonId)}/progress`
+        : progressPostId
+          ? `/posts/${encodeURIComponent(progressPostId)}/progress`
+          : null;
+      if (!path) return;
       const now = Date.now();
       if (!force && now - lastSent.current < 9_000) return;
       lastSent.current = now;
-      void api(`/posts/${encodeURIComponent(progressPostId)}/progress`, {
+      void api(path, {
         method: 'PUT',
         body: {
           positionSec: Math.max(0, positionSec),
@@ -105,7 +112,7 @@ export function PlayerScreen({
     };
     // startAt нужен только при открытии.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [player, progressPostId]);
+  }, [player, progressPostId, progressLessonId]);
 
   return (
     <View style={styles.wrap}>

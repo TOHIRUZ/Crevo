@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { api, errorText } from '../../../lib/api';
 import type { WatchItem } from '../_watch/format';
 import { HomeIcon, ResumeIcon, SearchIcon, SparkIcon } from '../_watch/icons';
+import { LiveRow, useLiveLists } from '../_live/LiveCards';
 import { Empty, LoadMore, SkeletonGrid } from '../_watch/Lists';
 import { useSignedIn } from '../_watch/session';
 import { usePaged } from '../_watch/usePaged';
@@ -18,6 +19,7 @@ const KINDS = [
   { id: '', label: 'Все' },
   { id: 'video', label: 'Видео' },
   { id: 'photo', label: 'Фото' },
+  { id: 'audio', label: 'Аудио' },
   { id: 'text', label: 'Тексты' },
 ] as const;
 
@@ -38,6 +40,9 @@ export function Browse() {
   const list = usePaged(
     signedIn === null ? null : `/explore${qs ? `?${qs}` : ''}`,
   );
+
+  // Идущие эфиры сверху главной (без поиска и фильтра).
+  const lives = useLiveLists(undefined, signedIn !== null && !q && !kind);
 
   const [resume, setResume] = useState<WatchItem[]>([]);
   const [fresh, setFresh] = useState<WatchItem[]>([]);
@@ -86,6 +91,8 @@ export function Browse() {
           <h1>{t('Результаты по запросу «{0}»', q)}</h1>
         </div>
       )}
+
+      {!q && !kind && <LiveRow lists={lives} title={t('Сейчас в эфире')} />}
 
       {showResume && fresh.length > 0 && (
         <section className={p.shelf}>

@@ -7,12 +7,16 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import type { PostView } from '@crevo/shared';
+import type { CourseSummary, PostView } from '@crevo/shared';
+import { CourseCard } from '../../components/CourseCard';
 import { Avatar } from '../../components/Avatar';
+import { LiveShelf } from '../../components/LiveCard';
+import { useLiveLists } from '../../lib/live';
 import { VideoCard } from '../../components/VideoCard';
 import { ErrorBox, Loading, Message } from '../../components/ui';
 import {
@@ -39,6 +43,8 @@ export default function CreatorScreen() {
   const { handle } = useLocalSearchParams<{ handle: string }>();
   const [creator, setCreator] = useState<CreatorPage | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const [courses, setCourses] = useState<CourseSummary[]>([]);
+  const lives = useLiveLists(handle);
   const posts = usePaged<PostView>(
     handle ? `/creators/${encodeURIComponent(handle)}/posts` : null,
   );
@@ -48,6 +54,11 @@ export default function CreatorScreen() {
     api<CreatorPage>(`/creators/${encodeURIComponent(handle)}`)
       .then(setCreator)
       .catch(setError);
+    api<{ items: CourseSummary[] }>(
+      `/creators/${encodeURIComponent(handle)}/courses`,
+    )
+      .then((r) => setCourses(r.items))
+      .catch(() => setCourses([]));
   }, [handle, posts.refreshing]);
 
   if (error instanceof ApiRequestError && error.status === 404) {
@@ -179,7 +190,35 @@ export default function CreatorScreen() {
                 ) : null}
               </View>
             </View>
+            {courses.length > 0 && (
+              <View style={{ gap: 10 }}>
+                <Text
+                  style={{ color: c.text, fontSize: 18, fontWeight: '800' }}
+                >
+                  {t('Курсы')}
+                </Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 12 }}
+                >
+                  {courses.map((course) => (
+                    <CourseCard
+                      key={course.id}
+                      course={course}
+                      width={240}
+                      showAuthor={false}
+                    />
+                  ))}
+                </ScrollView>
+              </View>
+            )}
             {posts.error ? <ErrorBox text={errorText(posts.error)} /> : null}
+            {lives && (lives.live.length > 0 || lives.upcoming.length > 0) && (
+              <View style={{ marginHorizontal: -12 }}>
+                <LiveShelf lists={lives} title={t('Эфиры')} withUpcoming />
+              </View>
+            )}
           </View>
         }
         ListEmptyComponent={

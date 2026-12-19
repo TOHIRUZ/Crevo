@@ -7,6 +7,7 @@ import { EARNINGS_CONFIG } from '../src/domain/earnings.js';
 import { FakeCardGateway } from '../src/payments/fake.gateway.js';
 import { PAYMENT_GATEWAYS, type GatewayMap } from '../src/payments/gateway.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { truncate } from './truncate.js';
 
 const gateways: GatewayMap = new Map([
   ['payme', new FakeCardGateway('payme')],
@@ -33,7 +34,8 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await db.$executeRawUnsafe(
+  await truncate(
+    db,
     'TRUNCATE "AdminAction", "Report", "ActivityDay", "Comment", "SubscriptionEvent", "WatchProgress", "LedgerEntry", "Payment", "PaymentMethod", "Post", "Subscription", "Tier", "CreatorProfile", "User" RESTART IDENTITY CASCADE',
   );
 });

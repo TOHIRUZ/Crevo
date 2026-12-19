@@ -6,6 +6,7 @@ import type { App } from 'supertest/types.js';
 import { mediaViewSchema, postViewSchema } from '@crevo/shared';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { truncate } from './truncate.js';
 import { MuxVideoProvider, VIDEO_PROVIDER } from '../src/media/video.js';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', {
@@ -71,7 +72,8 @@ afterAll(async () => {
   await muxApp.close();
 });
 beforeEach(async () => {
-  await db.$executeRawUnsafe(
+  await truncate(
+    db,
     'TRUNCATE "Media", "Post", "Subscription", "Tier", "CreatorProfile", "User" RESTART IDENTITY CASCADE',
   );
   muxCalls.length = 0;
@@ -219,7 +221,7 @@ describe('посты с медиа', () => {
     expect(guest.locked).toBe(true);
     expect(guest.media).toEqual([]);
     expect(guest.body).toBeNull();
-    expect(guest.mediaCount).toEqual({ image: 2, video: 0 });
+    expect(guest.mediaCount).toMatchObject({ image: 2, video: 0 });
 
     // Меняем состав: a убираем (удаляется), c добавляем первым.
     const upd = await call('patch', `/posts/${view.id}`, token, {
@@ -259,7 +261,7 @@ describe('посты с медиа', () => {
     expect(guest.cover?.id).toBe(cover.id);
     expect(guest.cover?.url).toBeTruthy();
     // Обложка не считается вложением.
-    expect(guest.mediaCount).toEqual({ image: 1, video: 0 });
+    expect(guest.mediaCount).toMatchObject({ image: 1, video: 0 });
 
     // Обложку нельзя сделать вложением, а вложение обложкой.
     expect(

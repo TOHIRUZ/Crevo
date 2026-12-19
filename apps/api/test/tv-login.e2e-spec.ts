@@ -4,6 +4,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { truncate } from './truncate.js';
 
 let app: INestApplication<App>;
 let db: PrismaService;
@@ -22,7 +23,8 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await db.$executeRawUnsafe(
+  await truncate(
+    db,
     'TRUNCATE "TvLogin", "CreatorProfile", "User" RESTART IDENTITY CASCADE',
   );
 });

@@ -100,6 +100,61 @@ export class MuxVideoProvider implements VideoProvider {
     );
   }
 
+  /**
+   * Прямой эфир: ключ для OBS, подписанный playback id и запись в ассет (тоже подписанный).
+   * passthrough = id эфира у нас. reconnect_window: сигнал пропал меньше чем на минуту — эфир продолжается.
+   */
+  async createLiveStream(liveId: string) {
+    const res = await this.call<{
+      data: {
+        id: string;
+        stream_key: string;
+        playback_ids?: { id: string; policy: string }[];
+      };
+    }>('POST', '/video/v1/live-streams', {
+      playback_policies: ['signed'],
+      passthrough: liveId,
+      latency_mode: 'low',
+      reconnect_window: 60,
+      new_asset_settings: {
+        playback_policies: ['signed'],
+        passthrough: liveId,
+      },
+    });
+    if (!res) throw new Error('Mux live stream not created');
+    const playback = res.data.playback_ids?.find((p) => p.policy === 'signed');
+    if (!playback) throw new Error('Mux live stream has no signed playback id');
+    return {
+      liveStreamId: res.data.id,
+      streamKey: res.data.stream_key,
+      playbackId: playback.id,
+    };
+  }
+
+  /** Автор нажал «Завершить»: Mux сразу закрывает запись и сообщает плеерам, что эфир окончен. */
+  async completeLiveStream(liveStreamId: string) {
+    await this.call('PUT', `/video/v1/live-streams/${liveStreamId}/complete`);
+  }
+
+  /** Эфир окончен: ключ больше не принимает сигнал (один эфир = один ключ). */
+  async disableLiveStream(liveStreamId: string) {
+    await this.call('PUT', `/video/v1/live-streams/${liveStreamId}/disable`);
+  }
+
+  async deleteLiveStream(liveStreamId: string) {
+    await this.call('DELETE', `/video/v1/live-streams/${liveStreamId}`);
+  }
+
+  /** Новый ключ трансляции, если старый попал в чужие руки. */
+  async resetStreamKey(liveStreamId: string) {
+    const res = await this.call<{ data: { stream_key: string } }>(
+      'POST',
+      `/video/v1/live-streams/${liveStreamId}/reset-stream-key`,
+    );
+    if (!res) throw new Error('Mux live stream not found');
+    return res.data.stream_key;
+  }
+
   /** JWT RS256 для подписанного воспроизведения: aud v = видео, t = картинка-превью. */
   private token(playbackId: string, aud: 'v' | 't', exp: number) {
     const enc = (o: object) =>

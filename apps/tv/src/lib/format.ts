@@ -13,7 +13,10 @@ export function dateText(iso: string) {
 export function mediaSummary(c: PostView['mediaCount']) {
   const parts: string[] = [];
   if (c.image) parts.push(`${c.image} фото`);
-  if (c.video) parts.push(`${c.video} видео`);
+  if (c.video || c.embed) parts.push(`${c.video + c.embed} видео`);
+  if (c.audio) parts.push(`${c.audio} аудио`);
+  if (c.file) parts.push(`файлов: ${c.file}`);
+  if (c.link) parts.push(`ссылок: ${c.link}`);
   return parts.join(', ');
 }
 
@@ -75,4 +78,13 @@ export function watchedFraction(post: PostView) {
   if (p.completed) return 1;
   if (!dur || p.positionSec < 5) return null;
   return Math.min(p.positionSec / dur, 1);
+}
+
+/** Русское склонение: 1 урок, 2 урока, 5 уроков. */
+export function plural(n: number, one: string, few: string, many: string) {
+  const m10 = n % 10;
+  const m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
 }

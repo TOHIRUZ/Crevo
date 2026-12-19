@@ -13,6 +13,7 @@ import {
 import { FakeCardGateway } from '../src/payments/fake.gateway.js';
 import { PAYMENT_GATEWAYS, type GatewayMap } from '../src/payments/gateway.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { truncate } from './truncate.js';
 
 /** Вместо Expo Push: запоминаем сообщения; токены из dead отвечают DeviceNotRegistered. */
 class FakePush implements PushSender {
@@ -55,7 +56,8 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await db.$executeRawUnsafe(
+  await truncate(
+    db,
     'TRUNCATE "PushDevice", "WatchProgress", "WatchLater", "Comment", "PostReaction", "LedgerEntry", "Payout", "PayoutCard", "Payment", "PaymentMethod", "Media", "Post", "Subscription", "Tier", "CreatorProfile", "User" RESTART IDENTITY CASCADE',
   );
   push.sent = [];

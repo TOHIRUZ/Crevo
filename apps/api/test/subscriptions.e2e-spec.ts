@@ -7,6 +7,7 @@ import { AppModule } from '../src/app.module.js';
 import { FakeCardGateway } from '../src/payments/fake.gateway.js';
 import { PAYMENT_GATEWAYS, type GatewayMap } from '../src/payments/gateway.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
+import { truncate } from './truncate.js';
 import { SubscriptionsService } from '../src/subscriptions/subscriptions.service.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -34,7 +35,8 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await db.$executeRawUnsafe(
+  await truncate(
+    db,
     'TRUNCATE "Payment", "PaymentMethod", "Post", "Subscription", "Tier", "CreatorProfile", "User" RESTART IDENTITY CASCADE',
   );
   payments.charges.length = 0;

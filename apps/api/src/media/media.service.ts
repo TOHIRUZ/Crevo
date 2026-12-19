@@ -29,7 +29,29 @@ const EXT: Record<string, string> = {
   'video/quicktime': 'mov',
   'video/webm': 'webm',
   'video/x-matroska': 'mkv',
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/mp4': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/m4a': 'm4a',
+  'audio/aac': 'aac',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/wave': 'wav',
+  'audio/ogg': 'ogg',
+  'audio/opus': 'opus',
+  'audio/webm': 'weba',
+  'audio/flac': 'flac',
+  'audio/x-flac': 'flac',
 };
+
+/** Расширение файла для ключа в хранилище: из типа, а у «файлов» из имени (только [a-z0-9]). */
+function extFor(contentType: string, fileName: string) {
+  const fromType = EXT[contentType];
+  if (fromType) return fromType;
+  const fromName = /\.([a-z0-9]{1,10})$/i.exec(fileName)?.[1]?.toLowerCase();
+  return fromName ?? 'bin';
+}
 
 type Db = PrismaService | Prisma.TransactionClient;
 
@@ -49,8 +71,14 @@ export interface MuxEvent {
     resolution?: string;
     name?: string;
     status?: string;
+    /** У ассета-записи эфира и событий эфира. */
+    live_stream_id?: string;
+    stream_key?: string;
   };
 }
+
+/** Обработчик событий прямых эфиров (LiveService). true: событие его, MediaService его не трогает. */
+export type LiveMuxHandler = (event: MuxEvent) => Promise<boolean>;
 
 @Injectable()
 export class MediaService {
@@ -67,6 +95,12 @@ export class MediaService {
     return this.video.kind === 'mux' ? this.video : null;
   }
 
+  /** Эфиры приходят в тот же вебхук Mux. LiveService регистрируется здесь при старте. */
+  private liveHandler: LiveMuxHandler | null = null;
+  setLiveHandler(handler: LiveMuxHandler) {
+    this.liveHandler = handler;
+  }
+
   /** Шаг 1: автор просит место для файла и получает ссылку для PUT. */
   async createUpload(
     viewer: Viewer,
@@ -80,6 +114,8 @@ export class MediaService {
         contentType: input.contentType,
         sizeBytes: BigInt(input.sizeBytes),
         fileName: input.fileName,
+        durationSec:
+          input.kind === 'audio' ? (input.durationSec ?? null) : null,
       },
     });
     const mux = input.kind === 'video' ? this.mux : null;
@@ -95,7 +131,7 @@ export class MediaService {
         upload: { url: up.url, method: 'PUT', headers: {} },
       };
     }
-    const storageKey = `creators/${creatorId}/${media.id}.${EXT[input.contentType] ?? 'bin'}`;
+    const storageKey = `creators/${creatorId}/${media.id}.${extFor(input.contentType, input.fileName)}`;
     const saved = await this.db.media.update({
       where: { id: media.id },
       data: { storageKey },
@@ -179,6 +215,7 @@ export class MediaService {
       if (
         !m ||
         m.creatorId !== creatorId ||
+        m.lessonId ||
         (m.postId && m.postId !== postId)
       ) {
         throw badRequest('invalid_media', `Файл ${id} недоступен`);
@@ -188,11 +225,7 @@ export class MediaService {
       }
     }
     // Обложка не может одновременно быть вложением.
-    if (
-      mediaIds.length &&
-      (await tx.post.count({ where: { coverMediaId: { in: mediaIds } } }))
-    )
-      throw badRequest('invalid_media', 'Обложку нельзя добавить во вложения');
+    await this.assertNotCover(tx, mediaIds);
     const dropped = await tx.media.findMany({
       where: { postId, id: { notIn: mediaIds } },
     });
@@ -227,12 +260,17 @@ export class MediaService {
     if (mediaId) {
       const m = await tx.media.findUnique({
         where: { id: mediaId },
-        include: { coverOf: { select: { id: true } } },
+        include: {
+          coverOf: { select: { id: true } },
+          courseCoverOf: { select: { id: true } },
+        },
       });
       if (
         !m ||
         m.creatorId !== creatorId ||
         m.postId ||
+        m.lessonId ||
+        m.courseCoverOf ||
         (m.coverOf && m.coverOf.id !== postId)
       )
         throw badRequest('invalid_media', `Файл ${mediaId} недоступен`);
@@ -247,6 +285,107 @@ export class MediaService {
     });
     if (!post.coverMediaId) return [];
     const old = await tx.media.findUnique({ where: { id: post.coverMediaId } });
+    if (!old) return [];
+    await tx.media.delete({ where: { id: old.id } });
+    return [old];
+  }
+
+  /** Обложка (поста или курса) не может одновременно быть вложением. */
+  private async assertNotCover(tx: Db, mediaIds: string[]) {
+    if (!mediaIds.length) return;
+    const [posts, courses] = await Promise.all([
+      tx.post.count({ where: { coverMediaId: { in: mediaIds } } }),
+      tx.course.count({ where: { coverMediaId: { in: mediaIds } } }),
+    ]);
+    if (posts + courses)
+      throw badRequest('invalid_media', 'Обложку нельзя добавить во вложения');
+  }
+
+  /**
+   * Прикрепляет файлы к уроку курса в заданном порядке, как attach для поста.
+   * Возвращает убранные из урока файлы: их удаляем после коммита.
+   */
+  async attachToLesson(
+    tx: Db,
+    creatorId: string,
+    lessonId: string,
+    mediaIds: string[],
+  ): Promise<Media[]> {
+    if (new Set(mediaIds).size !== mediaIds.length) {
+      throw badRequest('validation_error', 'mediaIds: повторяются');
+    }
+    const found = await tx.media.findMany({ where: { id: { in: mediaIds } } });
+    const byId = new Map(found.map((m) => [m.id, m]));
+    for (const id of mediaIds) {
+      const m = byId.get(id);
+      if (
+        !m ||
+        m.creatorId !== creatorId ||
+        m.postId ||
+        (m.lessonId && m.lessonId !== lessonId)
+      )
+        throw badRequest('invalid_media', `Файл ${id} недоступен`);
+      if (m.status === 'errored')
+        throw badRequest('invalid_media', `Файл ${id} не загрузился`);
+    }
+    await this.assertNotCover(tx, mediaIds);
+    const dropped = await tx.media.findMany({
+      where: { lessonId, id: { notIn: mediaIds } },
+    });
+    if (dropped.length)
+      await tx.media.deleteMany({
+        where: { id: { in: dropped.map((m) => m.id) } },
+      });
+    await Promise.all(
+      mediaIds.map((id, position) =>
+        tx.media.update({ where: { id }, data: { lessonId, position } }),
+      ),
+    );
+    return dropped;
+  }
+
+  /** Обложка курса: как у поста. Возвращает заменённую обложку для удаления после коммита. */
+  async setCourseCover(
+    tx: Db,
+    creatorId: string,
+    courseId: string,
+    mediaId: string | null,
+  ): Promise<Media[]> {
+    const course = await tx.course.findUniqueOrThrow({
+      where: { id: courseId },
+      select: { coverMediaId: true },
+    });
+    if (course.coverMediaId === mediaId) return [];
+    if (mediaId) {
+      const m = await tx.media.findUnique({
+        where: { id: mediaId },
+        include: {
+          coverOf: { select: { id: true } },
+          courseCoverOf: { select: { id: true } },
+        },
+      });
+      if (
+        !m ||
+        m.creatorId !== creatorId ||
+        m.postId ||
+        m.lessonId ||
+        m.coverOf ||
+        (m.courseCoverOf && m.courseCoverOf.id !== courseId)
+      )
+        throw badRequest('invalid_media', `Файл ${mediaId} недоступен`);
+      if (m.kind !== 'image')
+        throw badRequest('invalid_media', 'Обложка должна быть картинкой');
+      if (m.status === 'errored')
+        throw badRequest('invalid_media', `Файл ${mediaId} не загрузился`);
+    }
+    await tx.course.update({
+      where: { id: courseId },
+      data: { coverMediaId: mediaId },
+    });
+    if (!course.coverMediaId) return [];
+    const old = await tx.media.findUnique({
+      where: { id: course.coverMediaId },
+    });
     if (!old) return [];
     await tx.media.delete({ where: { id: old.id } });
     return [old];
@@ -278,6 +417,7 @@ export class MediaService {
       status: m.status,
       contentType: m.contentType,
       fileName: m.fileName,
+      sizeBytes: Number(m.sizeBytes),
       width: m.width,
       height: m.height,
       durationSec: m.durationSec,
@@ -297,7 +437,12 @@ export class MediaService {
     if (m.storageKey) {
       return {
         ...base,
-        url: await this.storage.presignGet(m.storageKey, MEDIA_URL_TTL_SEC),
+        // Файл отдаём только на скачивание, под исходным именем.
+        url: await this.storage.presignGet(
+          m.storageKey,
+          MEDIA_URL_TTL_SEC,
+          m.kind === 'file' ? m.fileName : undefined,
+        ),
         expiresAt: expiresAt.toISOString(),
       };
     }
@@ -336,6 +481,8 @@ export class MediaService {
   }
 
   async handleMuxEvent(event: MuxEvent) {
+    // Записи эфиров и события эфиров разбирает LiveService (иначе ассет записи удалился бы как «ничей»).
+    if (this.liveHandler && (await this.liveHandler(event))) return;
     const d = event.data;
     switch (event.type) {
       case 'video.upload.asset_created':

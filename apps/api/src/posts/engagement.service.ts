@@ -87,7 +87,7 @@ export class EngagementService {
         update: { value },
       });
     }
-    return (await loadPostStats(this.db, [postId], viewer)).get(postId)!;
+    return (await loadPostStats(this.db, [postId], viewer, false)).get(postId)!;
   }
 
   /** Комментарии верхнего уровня по порядку (старые сверху) со счётчиком ответов. */

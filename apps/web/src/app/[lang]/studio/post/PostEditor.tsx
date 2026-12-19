@@ -10,8 +10,14 @@ import {
   MAX_ONE_OFF_TIYIN,
   MIN_ONE_OFF_TIYIN,
   MEDIA_LIMITS,
+  SLIDE_INTERVAL_SEC,
+  isAllowedMediaType,
+  mediaKindForFile,
+  type ImageLayout,
   type MediaKind,
   type MediaView,
+  type PollInput,
+  type PollView,
   type PostView,
   type PostVisibility,
   type UploadTicket,
@@ -19,8 +25,22 @@ import {
 import { api, errorText, putFile } from '../../../../lib/api';
 import f from '../../_auth/form.module.css';
 import { useMe } from '../../_auth/useMe';
+import {
+  PollCard,
+  PollFields,
+  type PollDraft,
+  emptyPollDraft,
+  pollDraftInput,
+} from '../../_site/Poll';
 import { parseSum } from '../earnings/status';
 import s from '../studio.module.css';
+import {
+  EmbedsEditor,
+  LayoutPicker,
+  embedDraftsFrom,
+  type EmbedDraft,
+} from './ContentExtras';
+import x from './extras.module.css';
 
 type Tier = {
   id: string;
@@ -30,20 +50,34 @@ type Tier = {
 };
 
 /** Файл в редакторе: ещё грузится (file + progress) или уже на сервере (media). */
-type Item = {
+export type Item = {
   key: string;
   kind: MediaKind;
   media?: MediaView;
   /** Локальное превью только что выбранного файла. */
   preview?: string;
+  /** Имя выбранного файла (для аудио и файлов, пока сервер не ответил). */
+  fileName?: string;
   progress?: number;
   error?: string;
 };
 
-const ACCEPT = [
-  ...MEDIA_LIMITS.image.contentTypes,
-  ...MEDIA_LIMITS.video.contentTypes,
-].join(',');
+/** Длина аудио: её знает браузер, сервер файл не разбирает. */
+function audioDuration(file: File) {
+  return new Promise<number | undefined>((resolve) => {
+    const url = URL.createObjectURL(file);
+    const a = new Audio();
+    const done = (v?: number) => {
+      URL.revokeObjectURL(url);
+      resolve(v && Number.isFinite(v) && v > 0 ? v : undefined);
+    };
+    a.preload = 'metadata';
+    a.onloadedmetadata = () => done(a.duration);
+    a.onerror = () => done();
+    setTimeout(() => done(), 5000);
+    a.src = url;
+  });
+}
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const som = (tiyin: number, t: Translate) =>
   t('{0} сум/мес', (tiyin / 100).toLocaleString(intlLocale()));
@@ -66,6 +100,18 @@ function duration(sec: number | null) {
  * Next сохраняет состояние страниц при переходах туда и обратно, поэтому после сохранения
  * форму пересоздаём (новый key), иначе «Новый пост» открылся бы с прошлым текстом.
  */
+/** Опрос не меняли: не пересоздаём его при сохранении поста. */
+function samePoll(saved: PollView | null, input: PollInput) {
+  if (!saved) return false;
+  return (
+    saved.question === input.question &&
+    saved.multiple === input.multiple &&
+    (saved.closesAt ? new Date(saved.closesAt).getTime() : null) ===
+      (input.closesAt ? input.closesAt.getTime() : null) &&
+    saved.options.map((o) => o.text).join('\n') === input.options.join('\n')
+  );
+}
+
 export function PostEditor() {
   const router = useRouter();
   const postId = useSearchParams().get('id');
@@ -107,12 +153,20 @@ function Editor({
   const [publishAt, setPublishAt] = useState('');
   const [wasDraft, setWasDraft] = useState(true);
   const [items, setItems] = useState<Item[]>([]);
+  const [embeds, setEmbeds] = useState<EmbedDraft[]>([]);
+  const [imageLayout, setImageLayout] = useState<ImageLayout>('gallery');
+  const [slideSec, setSlideSec] = useState<number>(SLIDE_INTERVAL_SEC.default);
   /** Обложка: видна всем, даже без доступа к посту. */
   const [cover, setCover] = useState<Omit<Item, 'key' | 'kind'> | null>(null);
   const savedCoverId = useRef<string | null>(null);
   const coverInput = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Опрос в посте: «что снять дальше». С голосами вопрос и варианты уже не меняются.
+  const [withPoll, setWithPoll] = useState(false);
+  const [pollDraft, setPollDraft] = useState<PollDraft>(emptyPollDraft);
+  const [savedPoll, setSavedPoll] = useState<PollView | null>(null);
+  const pollFrozen = Boolean(savedPoll?.voters);
   const [error, setError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
@@ -178,7 +232,20 @@ function Editor({
         attached.current = new Set(p.media.map((m) => m.id));
         savedCoverId.current = p.cover?.id ?? null;
         setCover(p.cover ? { media: p.cover } : null);
+        if (p.poll) {
+          setWithPoll(true);
+          setSavedPoll(p.poll);
+          setPollDraft({
+            question: p.poll.question,
+            options: p.poll.options.map((o) => o.text),
+            multiple: p.poll.multiple,
+            closesAt: p.poll.closesAt ? toLocalInput(p.poll.closesAt) : '',
+          });
+        }
         setItems(p.media.map((m) => ({ key: m.id, kind: m.kind, media: m })));
+        setEmbeds(embedDraftsFrom(p.embeds));
+        setImageLayout(p.imageLayout);
+        setSlideSec(p.slideSec);
         for (const m of p.media)
           if (m.status === 'processing') void pollVideo(m.id, m.id);
         setLoaded(true);
@@ -188,26 +255,21 @@ function Editor({
   }, [postId, handle]);
 
   async function upload(file: File) {
-    const kind: MediaKind | null = file.type.startsWith('video/')
-      ? 'video'
-      : file.type.startsWith('image/')
-        ? 'image'
-        : null;
+    // Фото, видео и аудио определяем по типу; остальное — файл для скачивания.
+    const { kind, contentType } = mediaKindForFile(file.type, file.name);
     const key = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    const preview = URL.createObjectURL(file);
+    const preview =
+      kind === 'image' || kind === 'video'
+        ? URL.createObjectURL(file)
+        : undefined;
     setItems((list) => [
       ...list,
-      { key, kind: kind ?? 'image', preview, progress: 0 },
+      { key, kind, preview, progress: 0, fileName: file.name },
     ]);
     const fail = (msg: string) =>
       patchItem(key, { error: msg, progress: undefined });
-    if (
-      !kind ||
-      !(MEDIA_LIMITS[kind].contentTypes as readonly string[]).includes(
-        file.type,
-      )
-    ) {
-      return fail(t('Формат не поддерживается'));
+    if (!isAllowedMediaType(kind, contentType, file.name)) {
+      return fail(t('Такие файлы загружать нельзя'));
     }
     if (file.size > MEDIA_LIMITS[kind].maxBytes) {
       return fail(
@@ -222,9 +284,10 @@ function Editor({
         auth: true,
         body: {
           kind,
-          contentType: file.type,
+          contentType,
           sizeBytes: file.size,
           fileName: file.name,
+          durationSec: kind === 'audio' ? await audioDuration(file) : undefined,
         },
       });
       patchItem(key, { media: ticket.media });
@@ -347,6 +410,10 @@ function Editor({
       return setError(
         t('Время публикации уже прошло. Выберите время в будущем.'),
       );
+    const pollInput =
+      withPoll && !pollFrozen ? pollDraftInput(pollDraft) : null;
+    if (withPoll && !pollFrozen && !pollInput)
+      return setError(t('В опросе нужен вопрос и хотя бы два варианта.'));
     const mediaIds = items
       .filter((it) => it.media && it.media.status !== 'errored' && !it.error)
       .map((it) => it.media!.id);
@@ -358,6 +425,12 @@ function Editor({
       minTierId: visibility === 'tier' ? minTierId : null,
       draft,
       mediaIds,
+      embeds: embeds.map((e) => ({
+        url: e.url,
+        title: e.title?.trim() || undefined,
+      })),
+      imageLayout,
+      slideSec,
       priceTiyin,
       coverMediaId:
         cover?.media && !cover.error && cover.media.status !== 'errored'
@@ -372,11 +445,22 @@ function Editor({
     };
     setBusy(true);
     try {
-      await api<PostView>(postId ? `/posts/${postId}` : '/posts', {
-        method: postId ? 'PATCH' : 'POST',
-        auth: true,
-        body: payload,
-      });
+      const saved = await api<PostView>(
+        postId ? `/posts/${postId}` : '/posts',
+        {
+          method: postId ? 'PATCH' : 'POST',
+          auth: true,
+          body: payload,
+        },
+      );
+      if (pollInput && !samePoll(savedPoll, pollInput))
+        await api(`/posts/${saved.id}/poll`, {
+          method: 'PUT',
+          auth: true,
+          body: pollInput,
+        });
+      else if (!withPoll && savedPoll)
+        await api(`/posts/${saved.id}/poll`, { method: 'DELETE', auth: true });
       onDone();
     } catch (err) {
       setError(errorText(err));
@@ -489,7 +573,7 @@ function Editor({
       </div>
 
       <section className={s.section}>
-        <h2 className={s.sectionTitle}>{t('Фото и видео')}</h2>
+        <h2 className={s.sectionTitle}>{t('Фото, видео, аудио и файлы')}</h2>
         {items.length > 0 && (
           <div className={s.grid}>
             {items.map((it, i) => (
@@ -531,10 +615,14 @@ function Editor({
                 'Фото JPG, PNG, WebP, GIF до 20 МБ · видео MP4, MOV, WebM до 4 ГБ',
               )}
             </span>
+            <span>
+              {t(
+                'Аудио MP3, M4A, WAV, OGG, FLAC до 500 МБ · любые файлы для скачивания (PDF, ZIP, DOCX, пресеты) до 2 ГБ',
+              )}
+            </span>
             <input
               ref={fileInput}
               type="file"
-              accept={ACCEPT}
               multiple
               hidden
               onChange={(e) => {
@@ -545,6 +633,18 @@ function Editor({
           </div>
         )}
       </section>
+
+      {items.filter((it) => it.kind === 'image').length > 1 && (
+        <LayoutPicker
+          layout={imageLayout}
+          sec={slideSec}
+          hasAudio={items.some((it) => it.kind === 'audio')}
+          onLayout={setImageLayout}
+          onSec={setSlideSec}
+        />
+      )}
+
+      <EmbedsEditor value={embeds} onChange={setEmbeds} />
 
       <section className={s.section}>
         <h2 className={s.sectionTitle}>{t('Обложка')}</h2>
@@ -608,6 +708,32 @@ function Editor({
             e.target.value = '';
           }}
         />
+      </section>
+
+      <section className={s.section}>
+        <h2 className={s.sectionTitle}>{t('Опрос')}</h2>
+        {pollFrozen && savedPoll ? (
+          <>
+            <p className={f.muted}>
+              {t('За опрос уже голосуют: вопрос и варианты изменить нельзя.')}
+            </p>
+            <PollCard poll={savedPoll} />
+          </>
+        ) : (
+          <>
+            <label className={f.check}>
+              <input
+                type="checkbox"
+                checked={withPoll}
+                onChange={(e) => setWithPoll(e.target.checked)}
+              />
+              {t('Добавить опрос: спросите подписчиков, что снять дальше')}
+            </label>
+            {withPoll && (
+              <PollFields value={pollDraft} onChange={setPollDraft} />
+            )}
+          </>
+        )}
       </section>
 
       <section className={s.section}>
@@ -763,7 +889,7 @@ function Editor({
   );
 }
 
-function MediaTile(props: {
+export function MediaTile(props: {
   item: Item;
   first: boolean;
   last: boolean;
@@ -772,7 +898,7 @@ function MediaTile(props: {
   onRemove: () => void;
 }) {
   const t = useT();
-  const { item, first, last } = props;
+  const { item } = props;
   const m = item.media;
   const failed =
     item.error ?? (m?.status === 'errored' ? t('Не удалось обработать') : null);
@@ -782,6 +908,35 @@ function MediaTile(props: {
   else if (m?.status === 'processing') label = t('Видео обрабатывается…');
   else if (m?.kind === 'video' && m.status === 'ready')
     label = t('▶ Видео {0}', duration(m.durationSec));
+  else if (m?.kind === 'audio' && m.status === 'ready')
+    label = t('♪ Аудио {0}', duration(m.durationSec));
+  else if (m?.kind === 'file' && m.status === 'ready') label = t('Файл');
+
+  if (item.kind === 'audio' || item.kind === 'file') {
+    const name = m?.fileName || item.fileName || '';
+    const ext = /\.([a-z0-9]{1,6})$/i.exec(name)?.[1]?.toUpperCase();
+    return (
+      <div className={s.tile}>
+        <div className={x.fileTile}>
+          <b>{item.kind === 'audio' ? '♪' : '📄'}</b>
+          {ext && <em>{ext}</em>}
+          <span title={name}>{name}</span>
+        </div>
+        <TileTools {...props} />
+        {failed ? (
+          <span className={s.tileErr}>{failed}</span>
+        ) : (
+          label && <span className={s.tileLabel}>{label}</span>
+        )}
+        {item.progress !== undefined && !failed && (
+          <span
+            className={s.bar}
+            style={{ width: `${item.progress * 100}%` }}
+          />
+        )}
+      </div>
+    );
+  }
 
   const src =
     item.preview ??
@@ -797,34 +952,7 @@ function MediaTile(props: {
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt={m?.fileName ?? ''} />
       )}
-      <div className={s.tools}>
-        <button
-          type="button"
-          className={s.tool}
-          onClick={props.onUp}
-          disabled={first}
-          aria-label={t('Раньше')}
-        >
-          ←
-        </button>
-        <button
-          type="button"
-          className={s.tool}
-          onClick={props.onDown}
-          disabled={last}
-          aria-label={t('Позже')}
-        >
-          →
-        </button>
-        <button
-          type="button"
-          className={s.tool}
-          onClick={props.onRemove}
-          aria-label={t('Убрать')}
-        >
-          ✕
-        </button>
-      </div>
+      <TileTools {...props} />
       {failed ? (
         <span className={s.tileErr}>{failed}</span>
       ) : (
@@ -833,6 +961,47 @@ function MediaTile(props: {
       {item.progress !== undefined && !failed && (
         <span className={s.bar} style={{ width: `${item.progress * 100}%` }} />
       )}
+    </div>
+  );
+}
+
+function TileTools(props: {
+  first: boolean;
+  last: boolean;
+  onUp: () => void;
+  onDown: () => void;
+  onRemove: () => void;
+}) {
+  const t = useT();
+  const { first, last } = props;
+  return (
+    <div className={s.tools}>
+      <button
+        type="button"
+        className={s.tool}
+        onClick={props.onUp}
+        disabled={first}
+        aria-label={t('Раньше')}
+      >
+        ←
+      </button>
+      <button
+        type="button"
+        className={s.tool}
+        onClick={props.onDown}
+        disabled={last}
+        aria-label={t('Позже')}
+      >
+        →
+      </button>
+      <button
+        type="button"
+        className={s.tool}
+        onClick={props.onRemove}
+        aria-label={t('Убрать')}
+      >
+        ✕
+      </button>
     </div>
   );
 }

@@ -1,0 +1,376 @@
+/* Онлайн-курсы: карточки, страница курса, урок. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 28px 18px;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
+}
+.card:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 0 0 1px var(--line-strong),
+    0 10px 30px rgb(0 0 0 / 0.08);
+}
+.card:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+.cover {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--surface-alt);
+}
+.cover img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.coverTitle {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 16px 18px;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #fff;
+  text-shadow: 0 1px 12px rgb(0 0 0 / 0.35);
+}
+.kicker {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #fff;
+  background: rgb(0 0 0 / 0.55);
+  backdrop-filter: blur(6px);
+}
+.price {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #14121a;
+  background: #fff;
+}
+.bar {
+  height: 4px;
+  background: var(--line);
+}
+.barFill {
+  height: 100%;
+  background: var(--brand-gradient);
+}
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px 16px;
+}
+.title {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.author {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* Страница курса */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+  margin: 8px 0 36px;
+}
+@media (max-width: 900px) {
+  .hero {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+}
+.heroCover {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--surface-alt);
+}
+.heroCover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.heroText {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.label {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--brand);
+}
+.h1 {
+  margin: 0;
+  font-size: clamp(26px, 3vw, 38px);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.creator {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.fact {
+  padding: 6px 11px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--surface-alt);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.ctaBox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  border-radius: 16px;
+  background: var(--surface-alt);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.ctaPrice {
+  font-size: 26px;
+  font-weight: 800;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 46px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 700;
+  color: #fff;
+  background: var(--brand-gradient);
+  text-decoration: none;
+  cursor: pointer;
+}
+.btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.btnGhost {
+  composes: btn;
+  color: var(--foreground);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.progressLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.progressTrack {
+  flex: 1;
+  height: 8px;
+  border-radius: 99px;
+  background: var(--line);
+  overflow: hidden;
+}
+.section {
+  margin: 0 0 36px;
+  max-width: 900px;
+}
+.h2 {
+  margin: 0 0 14px;
+  font-size: 22px;
+}
+.description {
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+
+/* Оглавление */
+.module {
+  margin-bottom: 14px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+.moduleHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  font-weight: 700;
+  background: var(--surface-alt);
+}
+.lesson {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+  color: inherit;
+  text-decoration: none;
+}
+a.lesson:hover {
+  background: var(--surface-alt);
+}
+.lessonOn {
+  composes: lesson;
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+}
+.lessonNum {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 700;
+  background: var(--surface-alt);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.lessonDone {
+  composes: lessonNum;
+  color: #fff;
+  background: #1f9d55;
+  box-shadow: none;
+}
+.lessonTitle {
+  flex: 1;
+  min-width: 0;
+}
+.lessonMuted {
+  color: var(--muted);
+}
+.previewTag {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+}
+
+/* Урок */
+.lessonLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 24px;
+  max-width: 1700px;
+  margin: 0 auto;
+  padding: 16px 24px 64px;
+}
+@media (max-width: 1000px) {
+  .lessonLayout {
+    grid-template-columns: 1fr;
+  }
+}
+.lessonHead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0;
+}
+.lessonH1 {
+  margin: 4px 0 0;
+  font-size: 22px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.side {
+  align-self: start;
+  position: sticky;
+  top: 76px;
+  max-height: calc(100vh - 96px);
+  overflow: auto;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.sideHead {
+  padding: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.sideHead a {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: none;
+}
+.side .module {
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.done {
+  color: #1f9d55;
+  font-weight: 700;
+}
+
+/* Опросы курса */
+.polls {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+}

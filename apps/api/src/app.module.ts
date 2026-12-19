@@ -12,6 +12,7 @@ import { MediaModule } from './media/media.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { PayoutsModule } from './payouts/payouts.module.js';
+import { LiveModule } from './live/live.module.js';
 import { PostsModule } from './posts/posts.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { SeoModule } from './seo/seo.module.js';
@@ -30,6 +31,7 @@ import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
     SubscriptionsModule,
     MediaModule,
     PostsModule,
+    LiveModule,
     NotificationsModule,
     AnalyticsModule,
     SeoModule,

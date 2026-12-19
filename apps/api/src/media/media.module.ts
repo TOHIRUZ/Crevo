@@ -18,6 +18,6 @@ import { VIDEO_PROVIDER } from './video.js';
     { provide: OBJECT_STORAGE, useFactory: createObjectStorage },
     { provide: VIDEO_PROVIDER, useFactory: createVideoProvider },
   ],
-  exports: [MediaService],
+  exports: [MediaService, VIDEO_PROVIDER],
 })
 export class MediaModule {}

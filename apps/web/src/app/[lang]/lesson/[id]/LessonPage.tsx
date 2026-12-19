@@ -21,6 +21,7 @@ import p from '../../_watch/page.module.css';
 import w from '../../p/[id]/watch.module.css';
 import { coursePath, lessonPath } from '../../_course/format';
 import s from '../../_course/course.module.css';
+import { LessonTasks } from './LessonTasks';
 
 export function LessonPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -185,6 +186,14 @@ function Screen({ id }: { id: string }) {
                   />
                 </div>
               )}
+            <LessonTasks
+              lesson={lesson}
+              signedIn={Boolean(signedIn)}
+              onCompleted={() => {
+                setCompleted(true);
+                setCourse((c) => c && markInOutline(c, id, true));
+              }}
+            />
           </>
         )}
       </div>
@@ -223,6 +232,24 @@ function Screen({ id }: { id: string }) {
                   >
                     {l.title}
                   </span>
+                  {(l.hasQuiz || l.hasHomework) && (
+                    <span
+                      className={s.small}
+                      title={[
+                        l.hasQuiz ? t('Тест') : '',
+                        l.hasHomework ? t('Домашнее задание') : '',
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
+                    >
+                      {[
+                        l.hasQuiz ? t('тест') : '',
+                        l.hasHomework ? t('ДЗ') : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  )}
                   {l.durationSec ? (
                     <span className={s.small}>
                       {formatDuration(l.durationSec)}

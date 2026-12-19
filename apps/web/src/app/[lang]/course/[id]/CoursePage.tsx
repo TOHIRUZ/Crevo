@@ -285,6 +285,16 @@ function Screen({ id }: { id: string }) {
                   {l.isPreview && !isOwner && course.locked && (
                     <span className={s.previewTag}>{t('Пробный')}</span>
                   )}
+                  {(l.hasQuiz || l.hasHomework) && (
+                    <span className={s.small}>
+                      {[
+                        l.hasQuiz ? t('тест') : '',
+                        l.hasHomework ? t('ДЗ') : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  )}
                   {l.durationSec ? (
                     <span className={s.small}>
                       {formatDuration(l.durationSec)}

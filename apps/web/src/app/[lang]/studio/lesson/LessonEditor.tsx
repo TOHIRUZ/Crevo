@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   MAX_MEDIA_PER_POST,
   MEDIA_LIMITS,
+  type LessonQuiz,
   type LessonView,
 } from '@crevo/shared';
 import { api, errorText } from '../../../../lib/api';
@@ -14,6 +15,7 @@ import f from '../../_auth/form.module.css';
 import { MediaTile } from '../post/PostEditor';
 import { useUploads } from '../course/useUploads';
 import s from '../studio.module.css';
+import { QuizBuilder, emptyQuestion, quizProblem } from './QuizBuilder';
 
 const ACCEPT = [
   ...MEDIA_LIMITS.image.contentTypes,
@@ -42,6 +44,8 @@ function Editor({
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [isPreview, setIsPreview] = useState(false);
+  const [homework, setHomework] = useState<string | null>(null);
+  const [quiz, setQuiz] = useState<LessonQuiz | null>(null);
   const files = useUploads();
   const fileInput = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
@@ -57,6 +61,21 @@ function Editor({
         setTitle(l.title);
         setBody(l.body ?? '');
         setIsPreview(l.isPreview);
+        setHomework(l.homework?.prompt ?? null);
+        setQuiz(
+          l.quiz
+            ? {
+                passPercent: l.quiz.passPercent,
+                questions: l.quiz.questions.map((q) => ({
+                  ...q,
+                  options: q.options.map((o) => ({
+                    ...o,
+                    correct: Boolean(o.correct),
+                  })),
+                })),
+              }
+            : null,
+        );
         files.load(l.media);
         setLoaded(true);
       })
@@ -86,8 +105,19 @@ function Editor({
   async function save(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    const problem = quiz && quizProblem(quiz, t);
+    if (problem) return setError(problem);
+    if (homework !== null && !homework.trim())
+      return setError(t('Напишите текст домашнего задания или уберите его.'));
     setBusy(true);
-    const payload = { title, body, isPreview, mediaIds: files.ids };
+    const payload = {
+      title,
+      body,
+      isPreview,
+      mediaIds: files.ids,
+      homework: homework?.trim() || null,
+      quiz,
+    };
     try {
       const l = lessonId
         ? await api<LessonView>(`/lessons/${lessonId}`, {
@@ -234,6 +264,72 @@ function Editor({
               }}
             />
           </div>
+        )}
+      </section>
+
+      <section className={s.section}>
+        <div className={s.toggleHead}>
+          <h2 className={s.sectionTitle}>{t('Домашнее задание')}</h2>
+          <label className={f.check}>
+            <input
+              type="checkbox"
+              checked={homework !== null}
+              onChange={(e) => setHomework(e.target.checked ? '' : null)}
+            />
+            {t('Есть домашнее задание')}
+          </label>
+        </div>
+        {homework !== null ? (
+          <label className={f.field}>
+            <textarea
+              className={f.textarea}
+              style={{ minHeight: 120 }}
+              placeholder={t('Что нужно сделать и прислать')}
+              value={homework}
+              maxLength={10_000}
+              onChange={(e) => setHomework(e.target.value)}
+            />
+            <span className={f.hint}>
+              {t(
+                'Ученики ответят текстом и приложат фото или PDF. Работы придут в «Студия → Домашние задания».',
+              )}
+            </span>
+          </label>
+        ) : (
+          <span className={f.hint}>
+            {t(
+              'Ученик сдаёт работу, вы принимаете её или возвращаете с комментарием.',
+            )}
+          </span>
+        )}
+      </section>
+
+      <section className={s.section}>
+        <div className={s.toggleHead}>
+          <h2 className={s.sectionTitle}>{t('Тест')}</h2>
+          <label className={f.check}>
+            <input
+              type="checkbox"
+              checked={quiz !== null}
+              onChange={(e) =>
+                setQuiz(
+                  e.target.checked
+                    ? { passPercent: 70, questions: [emptyQuestion()] }
+                    : null,
+                )
+              }
+            />
+            {t('Есть тест')}
+          </label>
+        </div>
+        {quiz ? (
+          <QuizBuilder quiz={quiz} onChange={setQuiz} />
+        ) : (
+          <span className={f.hint}>
+            {t(
+              'Вопросы с вариантами ответов. Проверяются сразу, сданный тест засчитывает урок.',
+            )}
+          </span>
         )}
       </section>
 

@@ -390,6 +390,12 @@ function Editor({ courseId }: { courseId: string | null }) {
                       {l.isPreview && (
                         <span className={s.badge}>{t('Пробный')}</span>
                       )}
+                      {l.hasQuiz && (
+                        <span className={s.badge}>{t('Тест')}</span>
+                      )}
+                      {l.hasHomework && (
+                        <span className={s.badge}>{t('ДЗ')}</span>
+                      )}
                       {l.mediaCount.video > 0 && (
                         <span className={s.badge}>
                           ▶ {formatDuration(l.durationSec) || t('видео')}

@@ -30,7 +30,7 @@ type Tier = {
 };
 
 /** Файл в редакторе: ещё грузится (file + progress) или уже на сервере (media). */
-type Item = {
+export type Item = {
   key: string;
   kind: MediaKind;
   media?: MediaView;
@@ -763,7 +763,7 @@ function Editor({
   );
 }
 
-function MediaTile(props: {
+export function MediaTile(props: {
   item: Item;
   first: boolean;
   last: boolean;

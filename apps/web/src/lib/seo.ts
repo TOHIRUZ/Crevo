@@ -3,6 +3,7 @@ import { cacheLife } from 'next/cache';
 import {
   LANGS,
   NUMBER_LOCALE,
+  type CourseDetail,
   type Lang,
   type PostView,
   translate,
@@ -151,6 +152,12 @@ export async function getCreatorSeo(handle: string) {
   'use cache';
   cacheLife('minutes');
   return getJson<SeoCreator>(`/creators/${encodeURIComponent(handle)}`);
+}
+
+export async function getCourseSeo(id: string) {
+  'use cache';
+  cacheLife('minutes');
+  return getJson<CourseDetail>(`/courses/${encodeURIComponent(id)}`);
 }
 
 export async function getPostSeo(id: string) {

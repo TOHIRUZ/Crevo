@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { MAX_MEDIA_PER_POST, mediaViewSchema } from './media.js';
-import { MAX_ONE_OFF_TIYIN, MIN_ONE_OFF_TIYIN, accessReasonSchema } from './post.js';
+import {
+  MAX_ONE_OFF_TIYIN,
+  MIN_ONE_OFF_TIYIN,
+  accessReasonSchema,
+} from './post.js';
 
 // Онлайн-курсы: курс → модули → уроки. Покупка курса только на сайте (Payme/Click).
 
@@ -9,7 +13,12 @@ import { MAX_ONE_OFF_TIYIN, MIN_ONE_OFF_TIYIN, accessReasonSchema } from './post
  * free: всем, даже гостям. paid: только купившим.
  * subscribers / tier: подписчикам автора (tier: уровня minTier и выше); при цене курс можно и купить.
  */
-export const courseAccessSchema = z.enum(['free', 'paid', 'subscribers', 'tier']);
+export const courseAccessSchema = z.enum([
+  'free',
+  'paid',
+  'subscribers',
+  'tier',
+]);
 export type CourseAccess = z.infer<typeof courseAccessSchema>;
 
 /** Почему курс или урок открыт или закрыт. preview: пробный урок, открыт всем. */
@@ -115,8 +124,17 @@ export type CourseOutlineInput = z.infer<typeof courseOutlineSchema>;
 
 /** PUT /lessons/:id/progress: плеер сообщает позицию; completed отмечает урок пройденным (или снимает отметку). */
 export const lessonProgressSchema = z.object({
-  positionSec: z.number().min(0).max(24 * 60 * 60).optional(),
-  durationSec: z.number().positive().max(24 * 60 * 60).nullable().optional(),
+  positionSec: z
+    .number()
+    .min(0)
+    .max(24 * 60 * 60)
+    .optional(),
+  durationSec: z
+    .number()
+    .positive()
+    .max(24 * 60 * 60)
+    .nullable()
+    .optional(),
   completed: z.boolean().optional(),
 });
 export type LessonProgressInput = z.infer<typeof lessonProgressSchema>;

@@ -375,3 +375,70 @@
   font-weight: 600;
   cursor: pointer;
 }
+
+/* Редактор курса: модули и уроки */
+.module {
+  margin-bottom: 14px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+.moduleHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--surface-alt);
+}
+.moduleHead input {
+  flex: 1;
+  font-weight: 700;
+}
+.lessonRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+}
+.lessonLink {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 4px 0;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+.lessonLink:hover {
+  color: var(--brand);
+}
+.addLesson {
+  display: block;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+  font-weight: 700;
+  color: var(--brand);
+  text-decoration: none;
+}
+.addLesson:hover {
+  background: var(--surface-alt);
+}
+.moduleAdd {
+  display: flex;
+  gap: 10px;
+}
+.moduleAdd input {
+  flex: 1;
+}
+.moduleHead .tool,
+.lessonRow .tool {
+  flex: none;
+  color: var(--foreground);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}

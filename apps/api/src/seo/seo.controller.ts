@@ -5,8 +5,9 @@ import { PrismaService } from '../prisma/prisma.service.js';
 const MAX_URLS = 20_000;
 
 /**
- * Публичный список страниц для поисковиков: авторы и опубликованные посты.
- * Только то, что и так видно гостю: адрес автора, id поста и даты. Без текста и медиа.
+ * Публичный список страниц для поисковиков: авторы, опубликованные посты, курсы,
+ * их пробные уроки (открыты всем) и эфиры, которые идут сейчас или анонсированы.
+ * Только то, что и так видно гостю: адреса, id и даты. Без текста и медиа.
  */
 @Controller()
 export class SeoController {
@@ -16,7 +17,13 @@ export class SeoController {
   @Header('Cache-Control', 'public, max-age=600')
   async sitemap() {
     const now = new Date();
-    const [creators, posts] = await Promise.all([
+    const activeCreator = { deletedAt: null, user: { blockedAt: null } };
+    const publishedCourse = {
+      draft: false,
+      hiddenAt: null,
+      creator: activeCreator,
+    };
+    const [creators, posts, courses, lessons, lives] = await Promise.all([
       this.db.creatorProfile.findMany({
         where: { deletedAt: null, user: { blockedAt: null } },
         select: { handle: true, updatedAt: true },
@@ -34,7 +41,39 @@ export class SeoController {
         orderBy: { publishedAt: 'desc' },
         take: MAX_URLS,
       }),
+      this.db.course.findMany({
+        where: publishedCourse,
+        select: { id: true, updatedAt: true },
+        orderBy: { publishedAt: 'desc' },
+        take: MAX_URLS,
+      }),
+      // Закрытый урок гость видит только по названию: в sitemap только открытые
+      // всем (пробные и уроки бесплатных курсов).
+      this.db.courseLesson.findMany({
+        where: {
+          course: publishedCourse,
+          OR: [{ isPreview: true }, { course: { access: 'free' } }],
+        },
+        select: { id: true, updatedAt: true },
+        orderBy: { createdAt: 'desc' },
+        take: MAX_URLS,
+      }),
+      // Закончившийся эфир не индексируем: его запись становится обычным постом.
+      this.db.liveStream.findMany({
+        where: {
+          status: { in: ['live', 'scheduled'] },
+          hiddenAt: null,
+          creator: activeCreator,
+        },
+        select: { id: true, updatedAt: true },
+        orderBy: { createdAt: 'desc' },
+        take: 1000,
+      }),
     ]);
+    const dated = (r: { id: string; updatedAt: Date }) => ({
+      id: r.id,
+      updatedAt: r.updatedAt.toISOString(),
+    });
     return {
       creators: creators.map((c) => ({
         handle: c.handle,
@@ -47,6 +86,9 @@ export class SeoController {
           : p.publishedAt
         ).toISOString(),
       })),
+      courses: courses.map(dated),
+      lessons: lessons.map(dated),
+      lives: lives.map(dated),
     };
   }
 }

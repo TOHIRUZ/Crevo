@@ -3,7 +3,10 @@ import { SITE_URL } from '../lib/seo';
 
 /**
  * crevo.uz/robots.txt. Закрыты личные и служебные разделы (кабинет, студия, оплата,
- * вход на ТВ). Страницы автора, посты, главная и «Смотреть» открыты.
+ * вход на ТВ). Страницы автора, посты, курсы, уроки, эфиры, главная и «Смотреть»
+ * открыты (закрытые уроки и прошедшие эфиры помечены noindex на самой странице).
+ * /og/... (картинки превью) тоже открыт: иначе поисковик не видит обложки из
+ * schema.org и Open Graph.
  * Копии сайта на других адресах (crevo.up.railway.app) закрывает заголовок
  * X-Robots-Tag из src/proxy.ts, а www.crevo.uz перенаправляется на crevo.uz.
  */
@@ -22,8 +25,8 @@ const PRIVATE = [
   '/new',
   '/subscribe/',
   '/buy/',
+  '/course/*/buy',
   '/donate/',
-  '/og/',
 ];
 
 export default function robots(): MetadataRoute.Robots {

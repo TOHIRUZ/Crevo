@@ -63,28 +63,31 @@ model User {
   /// Последний запрос с токеном (с точностью до дня).
   lastSeenAt    DateTime?
 
-  creatorProfile   CreatorProfile?
-  subscriptions    Subscription[]
-  promoRedemptions PromoRedemption[]
-  postPurchases    PostPurchase[]
-  coursePurchases  CoursePurchase[]
-  lessonProgress   LessonProgress[]
-  paymentMethods   PaymentMethod[]
-  payments         Payment[]
+  creatorProfile      CreatorProfile?
+  subscriptions       Subscription[]
+  promoRedemptions    PromoRedemption[]
+  postPurchases       PostPurchase[]
+  coursePurchases     CoursePurchase[]
+  lessonProgress      LessonProgress[]
+  homeworkSubmissions HomeworkSubmission[]
+  homeworkFiles       HomeworkFile[]
+  quizAttempts        QuizAttempt[]
+  paymentMethods      PaymentMethod[]
+  payments            Payment[]
   /// Заявки на выплату, которые этот админ рассмотрел.
-  reviewedPayouts  Payout[]          @relation("PayoutReviewer")
-  tvLogins         TvLogin[]
-  reactions        PostReaction[]
-  comments         Comment[]
-  commentLikes     CommentLike[]
-  watchProgress    WatchProgress[]
-  watchLater       WatchLater[]
-  pushDevices      PushDevice[]
-  activityDays     ActivityDay[]
-  reports          Report[]          @relation("Reporter")
-  resolvedReports  Report[]          @relation("ReportResolver")
-  adminActions     AdminAction[]
-  pollVotes        PollVote[]
+  reviewedPayouts     Payout[]             @relation("PayoutReviewer")
+  tvLogins            TvLogin[]
+  reactions           PostReaction[]
+  comments            Comment[]
+  commentLikes        CommentLike[]
+  watchProgress       WatchProgress[]
+  watchLater          WatchLater[]
+  pushDevices         PushDevice[]
+  activityDays        ActivityDay[]
+  reports             Report[]             @relation("Reporter")
+  resolvedReports     Report[]             @relation("ReportResolver")
+  adminActions        AdminAction[]
+  pollVotes           PollVote[]
 
   /// Пуш-уведомления о новых постах в приложении (общий выключатель).
   notifyPush Boolean @default(true)
@@ -837,12 +840,14 @@ model Course {
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
 
-  modules   CourseModule[]
-  lessons   CourseLesson[]
-  purchases CoursePurchase[]
-  payments  Payment[]
-  progress  LessonProgress[]
-  polls     Poll[]
+  modules             CourseModule[]
+  lessons             CourseLesson[]
+  purchases           CoursePurchase[]
+  homeworkSubmissions HomeworkSubmission[]
+  quizAttempts        QuizAttempt[]
+  payments            Payment[]
+  progress            LessonProgress[]
+  polls               Poll[]
 
   @@index([creatorId, createdAt])
   @@index([draft, publishedAt])
@@ -874,11 +879,17 @@ model CourseLesson {
   position  Int          @default(0)
   /// Пробный урок: открыт всем, даже без покупки и подписки.
   isPreview Boolean      @default(false)
+  /// Текст домашнего задания; null: задания нет.
+  homework  String?
+  /// Тест к уроку: { passPercent, questions: [{ id, text, multiple, options: [{ id, text, correct }] }] }; null: теста нет.
+  quiz      Json?
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
-  media    Media[]          @relation("LessonMedia")
-  progress LessonProgress[]
+  media               Media[]              @relation("LessonMedia")
+  progress            LessonProgress[]
+  homeworkSubmissions HomeworkSubmission[]
+  quizAttempts        QuizAttempt[]
 
   @@index([moduleId, position])
   @@index([courseId])
@@ -915,6 +926,76 @@ model LessonProgress {
   @@id([userId, lessonId])
   @@index([userId, courseId, updatedAt])
   @@index([courseId])
+}
+
+enum HomeworkStatus {
+  submitted // ждёт проверки автором
+  accepted // автор принял
+  returned // автор вернул на доработку
+}
+
+/// Домашнее задание ученика по уроку: одна работа на урок, её можно сдать заново, пока не принята.
+model HomeworkSubmission {
+  id          String         @id @default(cuid())
+  lessonId    String
+  lesson      CourseLesson   @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  courseId    String
+  course      Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  text        String         @default("")
+  status      HomeworkStatus @default(submitted)
+  /// Комментарий автора при проверке.
+  feedback    String?
+  submittedAt DateTime       @default(now())
+  reviewedAt  DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  files       HomeworkFile[]
+
+  @@unique([lessonId, userId])
+  @@index([courseId, status, submittedAt])
+}
+
+/// Файл, приложенный учеником к домашнему заданию (фото или PDF). Лежит в объектном хранилище.
+model HomeworkFile {
+  id           String              @id @default(cuid())
+  userId       String
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  submissionId String?
+  submission   HomeworkSubmission? @relation(fields: [submissionId], references: [id], onDelete: SetNull)
+  position     Int                 @default(0)
+  storageKey   String
+  contentType  String
+  sizeBytes    Int
+  fileName     String              @default("")
+  /// Файл загружен в хранилище (POST /homework/files/:id/complete).
+  uploaded     Boolean             @default(false)
+  createdAt    DateTime            @default(now())
+
+  @@index([submissionId, position])
+  @@index([userId, createdAt])
+}
+
+/// Попытка пройти тест урока. Попыток сколько угодно; урок пройден, когда хоть одна набрала проходной балл.
+model QuizAttempt {
+  id           String       @id @default(cuid())
+  lessonId     String
+  lesson       CourseLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  courseId     String
+  course       Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// { [questionId]: optionId[] }
+  answers      Json
+  correct      Int
+  total        Int
+  scorePercent Int
+  passed       Boolean
+  createdAt    DateTime     @default(now())
+
+  @@index([userId, lessonId, createdAt])
+  @@index([lessonId, createdAt])
 }
 
 /// Опрос автора: в посте (голосуют те, кому открыт пост) или в курсе (голосуют ученики).

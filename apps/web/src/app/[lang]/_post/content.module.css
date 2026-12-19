@@ -1,0 +1,585 @@
+/* ---------- YouTube / Vimeo / Rutube ---------- */
+.embed {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #000;
+}
+.embed iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.embedFacade {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  color: #fff;
+  cursor: pointer;
+}
+.embedFacade::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 50%, rgba(0, 0, 0, 0.65));
+}
+.embedPlay {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 54px;
+  border-radius: 16px;
+  background: rgba(20, 18, 26, 0.78);
+  transition:
+    transform 0.15s,
+    background 0.15s;
+}
+.embedPlay[data-provider='youtube'] {
+  background: #ff0033;
+}
+.embedPlay[data-provider='vimeo'] {
+  background: #17d5ff;
+  color: #0b1a2a;
+}
+.embedFacade:hover .embedPlay {
+  transform: scale(1.06);
+}
+.embedLabel {
+  position: absolute;
+  z-index: 1;
+  left: 16px;
+  right: 16px;
+  bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  font-size: 13px;
+  opacity: 0.95;
+}
+.embedLabel strong {
+  font-size: 15px;
+}
+
+/* ---------- Аудио ---------- */
+.audio,
+.audioBig {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.audioBig {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+}
+.audioPlay {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--brand-gradient);
+  cursor: pointer;
+}
+.audioBig .audioPlay {
+  width: 64px;
+  height: 64px;
+  color: #1a1124;
+  background: #fff;
+}
+.audioMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.audioTop {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+.audioName {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.audioBig .audioName {
+  display: none;
+}
+.audioTime {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.audioBig .audioTime {
+  color: rgba(255, 255, 255, 0.85);
+}
+.audioRange {
+  width: 100%;
+  height: 6px;
+  margin: 4px 0;
+  appearance: none;
+  border-radius: 99px;
+  background: linear-gradient(
+    90deg,
+    var(--brand) var(--p),
+    var(--line-strong) var(--p)
+  );
+  cursor: pointer;
+}
+.audioBig .audioRange {
+  background: linear-gradient(
+    90deg,
+    #fff var(--p),
+    rgba(255, 255, 255, 0.3) var(--p)
+  );
+}
+.audioRange::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+.audioBig .audioRange::-webkit-slider-thumb {
+  background: #fff;
+}
+.audioRange::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--brand);
+}
+.audioTools {
+  display: flex;
+  gap: 6px;
+}
+.audioTools button {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 30px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+}
+.audioTools button:hover {
+  background: var(--surface-alt);
+}
+.audioBig .audioTools button:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.audioStage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 3vw, 36px);
+  min-height: 280px;
+  padding: clamp(18px, 3.5vw, 40px);
+  border-radius: 16px;
+  color: #fff;
+  overflow: hidden;
+}
+.audioStage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(10, 6, 20, 0.35),
+    rgba(10, 6, 20, 0.6)
+  );
+}
+.audioStage > * {
+  position: relative;
+}
+.audioCover {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: clamp(120px, 22vw, 220px);
+  aspect-ratio: 1;
+  border-radius: 16px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.7);
+}
+.audioCover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.audioStageMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.audioStageLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 3px 10px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.2);
+}
+.audioStageTitle {
+  font-size: clamp(20px, 2.6vw, 32px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+@media (max-width: 640px) {
+  .audioStage {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: left;
+  }
+  .audioCover {
+    align-self: center;
+  }
+}
+
+/* ---------- Слайд-шоу ---------- */
+.slides {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  max-height: calc(100vh - 170px);
+  width: 100%;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #000;
+  outline: none;
+}
+.slides:fullscreen {
+  max-height: none;
+  border-radius: 0;
+}
+.slide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+.slideOn {
+  opacity: 1;
+  animation-name: var(--kb);
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+@keyframes kb1 {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.08) translate(-1.5%, -1%);
+  }
+}
+@keyframes kb2 {
+  from {
+    transform: scale(1.08) translate(1.5%, 1%);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slideOn {
+    animation: none;
+  }
+}
+.bars {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  gap: 4px;
+}
+.barTrack {
+  position: relative;
+  flex: 1;
+  height: 14px;
+  padding: 5px 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.barTrack::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 5px;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.35);
+}
+.barTrack span {
+  position: relative;
+  display: block;
+  height: 4px;
+  border-radius: 99px;
+  background: #fff;
+}
+.slideNav {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: rgba(12, 8, 22, 0.55);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.slides:hover .slideNav,
+.slides:focus-visible .slideNav {
+  opacity: 1;
+}
+.slideNavLeft {
+  left: 12px;
+}
+.slideNavRight {
+  right: 12px;
+}
+.slideControls {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 99px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  background: rgba(12, 8, 22, 0.7);
+}
+.slideControls span {
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+.slideControls button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+.slideControls button:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+.musicHint {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 99px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: #1a1124;
+  background: #fff;
+  cursor: pointer;
+}
+
+/* ---------- Материалы ---------- */
+.materials {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  margin-top: 18px;
+}
+.matTitle {
+  margin-bottom: 10px;
+  font-size: 17px;
+  font-weight: 800;
+}
+.videoGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+}
+.inlineVideo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 16px;
+  background: #000;
+}
+.pending {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  border-radius: 16px;
+  color: var(--muted);
+  background: var(--surface-alt);
+}
+.photoGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 8px;
+}
+.photoGrid img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+}
+.row:hover {
+  border-color: var(--line-strong);
+  background: var(--surface-alt);
+}
+.rowIcon {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  color: var(--brand);
+  background: var(--surface-alt);
+}
+.rowIcon em {
+  position: absolute;
+  bottom: -4px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 9.5px;
+  font-style: normal;
+  font-weight: 800;
+  color: #fff;
+  background: var(--brand);
+}
+.rowIcon[data-ext='PDF'] em {
+  background: #e5383b;
+}
+.rowIcon[data-ext='ZIP'] em,
+.rowIcon[data-ext='RAR'] em,
+.rowIcon[data-ext='7Z'] em {
+  background: #d18a00;
+}
+.rowIcon[data-ext='DOCX'] em,
+.rowIcon[data-ext='DOC'] em {
+  background: #2b5fd9;
+}
+.rowIcon[data-ext='XLSX'] em,
+.rowIcon[data-ext='XLS'] em,
+.rowIcon[data-ext='CSV'] em {
+  background: #1d8a4f;
+}
+.rowText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rowText strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rowText span {
+  font-size: 13px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rowAction {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 99px;
+  font-size: 14px;
+  font-weight: 700;
+  background: var(--surface-alt);
+}
+@media (max-width: 560px) {
+  .rowAction {
+    padding: 0 10px;
+    font-size: 0;
+  }
+  .rowAction svg {
+    width: 20px;
+    height: 20px;
+  }
+  .videoGrid {
+    grid-template-columns: 1fr;
+  }
+}

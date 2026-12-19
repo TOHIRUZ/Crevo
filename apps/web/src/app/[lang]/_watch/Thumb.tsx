@@ -13,6 +13,7 @@ import {
   progressFraction,
 } from './format';
 import { LockIcon, PhotoIcon, TextIcon } from './icons';
+import { MusicIcon } from '../_post/icons';
 import c from './cards.module.css';
 
 /**
@@ -35,6 +36,9 @@ export function Thumb({
   const image = post.media.find(
     (m) => m.kind === 'image' && m.status === 'ready',
   );
+  // Видео с YouTube: превью площадки.
+  const embedThumb = post.embeds.find((e) => e.thumbnailUrl)?.thumbnailUrl;
+  const audioDuration = post.media.find((m) => m.kind === 'audio')?.durationSec;
   const [metaDuration, setMetaDuration] = useState<number | null>(null);
   const duration =
     post.videoDurationSec ??
@@ -83,12 +87,17 @@ export function Thumb({
         onLoadedMetadata={(e) => setMetaDuration(e.currentTarget.duration)}
       />
     );
+  } else if (kind === 'video' && !video && embedThumb) {
+    // eslint-disable-next-line @next/next/no-img-element
+    visual = (
+      <img className={c.thumbImg} src={embedThumb} alt="" loading="lazy" />
+    );
   } else if (image?.url) {
     // eslint-disable-next-line @next/next/no-img-element
     visual = (
       <img className={c.thumbImg} src={image.url} alt="" loading="lazy" />
     );
-  } else if (kind === 'video') {
+  } else if (kind === 'video' && video) {
     visual = (
       <div className={c.thumbText} style={{ background: gradientFor(post.id) }}>
         <span className={c.thumbTextSmall}>{t('Видео обрабатывается')}</span>
@@ -112,6 +121,11 @@ export function Thumb({
         ) : kind === 'photo' ? (
           <span className={c.badge}>
             <PhotoIcon size={13} /> {post.mediaCount.image}
+          </span>
+        ) : kind === 'audio' ? (
+          <span className={c.badge}>
+            <MusicIcon size={13} />{' '}
+            {audioDuration ? formatDuration(audioDuration) : t('Аудио')}
           </span>
         ) : kind === 'text' ? (
           <span className={c.badge}>

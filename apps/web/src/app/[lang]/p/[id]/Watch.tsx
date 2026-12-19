@@ -18,6 +18,13 @@ import { Avatar } from '../../_site/Avatar';
 import { Comments, Reactions } from '../../_site/PostActions';
 import { ReportButton } from '../../_site/ReportButton';
 import { VideoPlayer, type TimeEvent } from '../../_site/VideoPlayer';
+import {
+  AudioStage,
+  EmbedPlayer,
+  Materials,
+  Slideshow,
+  pickStage,
+} from '../../_post/PostContent';
 import { mediaSummary } from '../../studio/format';
 import {
   audienceText,
@@ -208,7 +215,7 @@ function Primary({
   return (
     <>
       <Stage post={post} />
-      {kind === 'text' && !post.locked ? (
+      {(kind === 'text' || kind === 'audio') && !post.locked ? (
         <div className={s.titleGap} />
       ) : (
         <h1 className={s.title}>{post.title}</h1>
@@ -332,6 +339,8 @@ function Primary({
         )}
       </div>
 
+      <Materials post={post} stage={pickStage(post)} />
+
       <div className={s.commentsWrap}>
         <Comments post={post} />
       </div>
@@ -342,7 +351,6 @@ function Primary({
 /** Главная область: плеер, фото-карусель, обложка текста или экран «Оформите подписку». */
 function Stage({ post }: { post: WatchItem }) {
   const t = useT();
-  const kind = postKind(post);
   const signedIn = useSignedIn();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [startAt] = useState(() => resumeFrom(post));
@@ -424,8 +432,9 @@ function Stage({ post }: { post: WatchItem }) {
     );
   }
 
-  const video = post.media.find((m) => m.kind === 'video');
-  if (kind === 'video' && video) {
+  const stage = pickStage(post);
+  if (stage.type === 'video') {
+    const video = stage.media;
     if (video.status !== 'ready') {
       return (
         <div className={s.stage}>
@@ -473,10 +482,23 @@ function Stage({ post }: { post: WatchItem }) {
     );
   }
 
-  const photos = post.media.filter(
-    (m) => m.kind === 'image' && m.status === 'ready' && m.url,
-  );
-  if (photos.length) return <Gallery urls={photos.map((m) => m.url!)} />;
+  if (stage.type === 'embed')
+    return <EmbedPlayer embed={stage.embed} autoLoad />;
+
+  if (stage.type === 'photos') {
+    if (post.imageLayout === 'slideshow' && stage.photos.length > 1) {
+      const music = post.media.find(
+        (m) => m.kind === 'audio' && m.status === 'ready' && m.url,
+      );
+      return (
+        <Slideshow photos={stage.photos} sec={post.slideSec} music={music} />
+      );
+    }
+    return <Gallery urls={stage.photos.map((m) => m.url!)} />;
+  }
+
+  if (stage.type === 'audio')
+    return <AudioStage post={post} media={stage.media} />;
 
   return (
     <div className={s.textHero} style={{ background: gradientFor(post.id) }}>

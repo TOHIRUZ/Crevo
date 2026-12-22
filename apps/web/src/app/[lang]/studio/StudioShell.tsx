@@ -19,6 +19,7 @@ export function StudioShell({ children }: { children: ReactNode }) {
           <Link href="/studio/courses">{t('Курсы')}</Link>
           <Link href="/studio/homework">{t('Домашние задания')}</Link>
           <Link href="/studio/live">{t('Эфиры')}</Link>
+          <Link href="/studio/messages">{t('Сообщения')}</Link>
           <Link href="/studio/analytics">{t('Аналитика')}</Link>
           <Link href="/studio/tiers">{t('Тарифы')}</Link>
           <Link href="/studio/earnings">{t('Доходы')}</Link>

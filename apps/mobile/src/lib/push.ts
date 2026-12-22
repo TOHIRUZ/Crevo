@@ -8,6 +8,7 @@ import { Platform } from 'react-native';
 import type {
   HomeworkPushData,
   LivePushData,
+  MessagePushData,
   PostPushData,
   ReplyPushData,
 } from '@crevo/shared';
@@ -105,6 +106,7 @@ export function useOpenFromPush(enabled: boolean) {
       | Partial<PostPushData>
       | Partial<HomeworkPushData>
       | Partial<LivePushData>
+      | Partial<MessagePushData>
       | undefined;
     if (data?.type === 'new_post' && data.postId) {
       router.push(`/post/${data.postId}`);
@@ -112,6 +114,8 @@ export function useOpenFromPush(enabled: boolean) {
       router.push(`/lesson/${data.lessonId}`);
     } else if (data?.type === 'live' && data.liveId) {
       router.push(`/live/${data.liveId}`);
+    } else if (data?.type === 'message' && data.conversationId) {
+      router.push(`/chat/${data.conversationId}`);
     }
   }, [enabled, response]);
 }

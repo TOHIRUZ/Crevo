@@ -77,6 +77,10 @@ pnpm --filter @crevo/api jobs:renew                # продление подп
 | GET, DELETE   | `/media/:id`                                             | автор (статус обработки видео, удаление)            |
 | POST          | `/webhooks/mux`                                          | Mux (подпись `mux-signature`)                       |
 | PUT, GET      | `/media/local/:key?exp=&sig=`                            | по подписанной ссылке, только без S3                |
+| GET, POST     | `/conversations`, `/conversations/:id/messages`          | участник переписки; зритель пишет только с подпиской |
+| PATCH         | `/conversations/:id`                                     | участник: заблокировать, выключить пуши             |
+| GET, POST     | `/messages/:id/offer`, `/messages/:id/purchase`          | получатель платного сообщения (покупка только на сайте) |
+| GET, POST     | `/creators/me/broadcasts`                                | автор: рассылка подписчикам                         |
 
 Авторизация: заголовок `Authorization: Bearer <token>` из `/auth/register` или `/auth/login`.
 

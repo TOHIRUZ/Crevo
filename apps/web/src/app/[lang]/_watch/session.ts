@@ -1,5 +1,6 @@
 'use client';
 
+import { accessUntil } from '@crevo/shared';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   api,
@@ -21,7 +22,7 @@ export type Session = {
 let cache: { token: string; promise: Promise<Session> } | null = null;
 
 export const entitled = (sub: MySubscription) =>
-  sub.status !== 'expired' && new Date(sub.currentPeriodEnd) > new Date();
+  (accessUntil(sub) ?? 0) > new Date();
 
 function load(token: string) {
   if (cache?.token !== token) {

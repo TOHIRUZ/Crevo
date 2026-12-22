@@ -17,6 +17,7 @@ import { PollsModule } from './polls/polls.module.js';
 import { LiveModule } from './live/live.module.js';
 import { PostsModule } from './posts/posts.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { RetentionModule } from './retention/retention.module.js';
 import { SeoModule } from './seo/seo.module.js';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
 
@@ -31,6 +32,7 @@ import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
     HealthModule,
     CreatorsModule,
     SubscriptionsModule,
+    RetentionModule,
     MediaModule,
     PostsModule,
     CoursesModule,

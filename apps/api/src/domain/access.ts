@@ -8,9 +8,9 @@ import type {
   Role,
   SubscriptionStatus,
 } from '@crevo/shared';
+import { PAST_DUE_GRACE_DAYS } from '@crevo/shared';
 
-/** ДОГАДКА: льготный период после неудачного продления, пока доступ сохраняется. */
-export const PAST_DUE_GRACE_DAYS = 3;
+export { PAST_DUE_GRACE_DAYS };
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface Viewer {

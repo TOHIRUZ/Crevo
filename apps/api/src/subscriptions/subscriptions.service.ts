@@ -7,9 +7,11 @@ import {
   addDays,
   discounted,
   redeemPromo,
+  renewalPrice,
   resolvePromo,
   trialEligible,
 } from './promo.js';
+import { findWinback } from './winback.js';
 import {
   DAY_MS,
   PAST_DUE_GRACE_DAYS,
@@ -31,6 +33,9 @@ const withTier = { tier: true } as const;
 
 /** Платёж pending старше этого сверяем с провайдером при продлении. */
 export const RECONCILE_AFTER_MS = 2 * 60 * 1000;
+
+/** Списаний за продление одной подписки в сутки, вместе с ручными: банки не любят частых отказов. */
+export const MAX_RENEWAL_ATTEMPTS_PER_DAY = 5;
 
 const publicPayment = (p: Payment) => ({
   id: p.id,
@@ -64,7 +69,7 @@ export class SubscriptionsService {
     subscriberId: string,
     tierId: string,
     paymentMethodId: string,
-    promoCode?: string,
+    offer: { promoCode?: string; winback?: boolean } = {},
     now = new Date(),
   ) {
     const tier = await this.db.tier.findUnique({
@@ -103,11 +108,24 @@ export class SubscriptionsService {
     if (inFlight > 0) throw conflict('payment_in_progress');
 
     const method = await this.methods.usable(subscriberId, paymentMethodId);
-    const promo = await resolvePromo(
+    let promo = await resolvePromo(
       this.db,
-      { creatorId: tier.creatorId, tierId, subscriberId, code: promoCode },
+      {
+        creatorId: tier.creatorId,
+        tierId,
+        subscriberId,
+        code: offer.promoCode,
+      },
       now,
     );
+    // Скидка на возвращение: только если подписчик видел её при оформлении. Если за это время
+    // автор её отключил, не списываем полную цену молча, а просим обновить страницу.
+    if (!promo && offer.winback) {
+      promo =
+        (await findWinback(this.db, tier.creatorId, subscriberId, now))
+          ?.promo ?? null;
+      if (!promo) throw badRequest('winback_unavailable');
+    }
 
     // Пробный период: подписка сразу, без списания; первое списание при продлении в конце пробного.
     if (!existing && (await trialEligible(this.db, tier, subscriberId))) {
@@ -414,7 +432,10 @@ export class SubscriptionsService {
           },
           now,
         )
-      : null;
+      : subscriberId
+        ? ((await findWinback(this.db, tier.creatorId, subscriberId, now))
+            ?.promo ?? null)
+        : null;
     const trial = subscriberId
       ? await trialEligible(this.db, tier, subscriberId)
       : tier.trialDays > 0;
@@ -424,7 +445,7 @@ export class SubscriptionsService {
       trialDays: trial ? tier.trialDays : 0,
       promo: promo
         ? {
-            code: promo.code,
+            code: promo.winback ? null : promo.code,
             percentOff: promo.percentOff,
             months: promo.months,
           }
@@ -462,8 +483,8 @@ export class SubscriptionsService {
     return rows.map(publicPayment);
   }
 
-  listMine(subscriberId: string) {
-    return this.db.subscription.findMany({
+  async listMine(subscriberId: string) {
+    const rows = await this.db.subscription.findMany({
       where: { subscriberId },
       include: {
         tier: true,
@@ -478,18 +499,31 @@ export class SubscriptionsService {
         paymentMethod: {
           select: { id: true, provider: true, cardMask: true, removedAt: true },
         },
+        promoCode: { select: { id: true, percentOff: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
+    return rows.map(({ promoCode, ...sub }) => ({
+      ...sub,
+      /** Сколько спишем при следующем продлении, с учётом промокода. */
+      renewalTiyin: renewalPrice({ ...sub, promoCode }).amountTiyin,
+    }));
   }
 
-  /** Отмена: доступ остаётся до конца оплаченного периода, продления не будет. */
-  async cancel(subscriberId: string, subscriptionId: string) {
+  /**
+   * Отмена: доступ остаётся до конца оплаченного периода, продления не будет.
+   * past_due отменить тоже можно: повторных списаний больше не будет, доступ закрывается сразу.
+   */
+  async cancel(subscriberId: string, subscriptionId: string, now = new Date()) {
     const sub = await this.own(subscriberId, subscriptionId);
     if (sub.status === 'expired') throw conflict('subscription_expired');
     return this.db.subscription.update({
       where: { id: sub.id },
-      data: { status: 'canceled', cancelAtPeriodEnd: true },
+      data: {
+        status: 'canceled',
+        cancelAtPeriodEnd: true,
+        canceledAt: sub.canceledAt ?? now,
+      },
       include: withTier,
     });
   }
@@ -501,7 +535,7 @@ export class SubscriptionsService {
       throw conflict('cannot_resume');
     return this.db.subscription.update({
       where: { id: sub.id },
-      data: { status: 'active', cancelAtPeriodEnd: false },
+      data: { status: 'active', cancelAtPeriodEnd: false, canceledAt: null },
       include: withTier,
     });
   }
@@ -527,8 +561,7 @@ export class SubscriptionsService {
    * - зависшие pending-платежи сверяем с провайдером;
    * - active/past_due с истёкшим периодом: списываем с привязанной карты; успех -> новый период,
    *   ошибка -> past_due, после льготного периода -> expired.
-   * Повторное списание для past_due не чаще раза в сутки. Ключ идемпотентности
-   * (подписка + период + день) не даёт двум экземплярам задачи списать дважды.
+   * Повторное списание для past_due раз в сутки, см. chargeRenewal.
    * ДОГАДКА: подписчиков архивного тарифа продолжаем продлевать по его цене.
    */
   async renewDue(now = new Date()) {
@@ -551,7 +584,7 @@ export class SubscriptionsService {
             id: { in: ending.map((s) => s.id) },
             status: 'canceled',
           },
-          data: { status: 'expired' },
+          data: { status: 'expired', endedAt: now },
         });
         result.expired += canceled.count;
         await recordSubscriptionEvents(tx, ending, 'ended', now);
@@ -574,69 +607,12 @@ export class SubscriptionsService {
         status: { in: ['active', 'past_due'] },
         currentPeriodEnd: { lte: now },
       },
-      include: {
-        tier: true,
-        creator: true,
-        paymentMethod: true,
-        promoCode: true,
-      },
+      select: { id: true },
     });
 
-    for (const sub of due) {
-      const pending = await this.db.payment.count({
-        where: { subscriptionId: sub.id, status: 'pending' },
-      });
-      if (pending > 0) continue; // ждём сверки, чтобы не списать дважды
-
-      const day = now.toISOString().slice(0, 10);
-      const key = `renew:${sub.id}:${sub.currentPeriodEnd.toISOString()}:${day}`;
-      const method =
-        sub.paymentMethod && !sub.paymentMethod.removedAt
-          ? sub.paymentMethod
-          : null;
-      let payment: Payment;
-      try {
-        payment = await this.db.payment.create({
-          data: {
-            subscriberId: sub.subscriberId,
-            creatorId: sub.creatorId,
-            tierId: sub.tierId,
-            subscriptionId: sub.id,
-            paymentMethodId: method?.id ?? null,
-            provider: method?.provider ?? null,
-            kind: 'renewal',
-            ...(sub.promoCode && sub.promoPaymentsLeft > 0
-              ? {
-                  amountTiyin: discounted(
-                    sub.tier.priceMonthlyTiyin,
-                    sub.promoCode.percentOff,
-                  ),
-                  promoCodeId: sub.promoCode.id,
-                }
-              : { amountTiyin: sub.tier.priceMonthlyTiyin }),
-            idempotencyKey: key,
-            createdAt: now,
-          },
-        });
-      } catch (err) {
-        if ((err as { code?: string }).code === 'P2002') continue; // сегодня уже пробовали
-        throw err;
-      }
-
-      const outcome: ChargeOutcome = method
-        ? await this.gateways
-            .get(method.provider as CardProvider)
-            .charge(
-              this.chargeRequest(
-                payment,
-                method.token,
-                sub.creator.displayName,
-                sub.tier.title,
-              ),
-            )
-        : { status: 'failed', error: 'no_payment_method' };
-
-      const settled = await this.settle(payment.id, outcome, now);
+    for (const { id } of due) {
+      const settled = await this.chargeRenewal(id, now, 'auto');
+      if (!settled) continue; // уже пробовали в эти сутки или списание идёт
       const status = settled.subscription?.status;
       if (settled.payment.status === 'pending') result.pending++;
       else if (settled.payment.status === 'succeeded') result.renewed++;
@@ -644,6 +620,135 @@ export class SubscriptionsService {
       else result.pastDue++;
     }
     return result;
+  }
+
+  /**
+   * «Оплатить сейчас» для подписки, у которой не прошло продление (past_due): списываем выбранной
+   * картой сразу, не дожидаясь автоматической попытки. Карта запоминается и для следующих продлений.
+   * Цена и скидка те же, что у продления; новый период идёт от конца прошлого.
+   */
+  async retryPayment(
+    subscriberId: string,
+    subscriptionId: string,
+    paymentMethodId: string,
+    now = new Date(),
+  ) {
+    const sub = await this.own(subscriberId, subscriptionId);
+    if (sub.status !== 'past_due') throw conflict('nothing_to_retry');
+    const recent = await this.db.payment.count({
+      where: {
+        subscriptionId: sub.id,
+        kind: 'renewal',
+        createdAt: { gt: new Date(now.getTime() - DAY_MS) },
+      },
+    });
+    if (recent >= MAX_RENEWAL_ATTEMPTS_PER_DAY)
+      throw new ApiError(HttpStatus.TOO_MANY_REQUESTS, 'too_many_attempts');
+    await this.changePaymentMethod(subscriberId, sub.id, paymentMethodId);
+
+    const settled = await this.chargeRenewal(sub.id, now, 'manual');
+    if (!settled) throw conflict('payment_in_progress');
+    if (settled.payment.status === 'failed')
+      throw new ApiError(
+        HttpStatus.PAYMENT_REQUIRED,
+        'payment_failed',
+        settled.payment.error ?? 'payment_failed',
+      );
+    return settled;
+  }
+
+  /**
+   * Одна попытка списать продление. null: пробовать сейчас нельзя.
+   *
+   * Защита от двойного списания, когда cron и «Оплатить сейчас» пришли одновременно: ключ попытки
+   * это её номер внутри периода. Сначала считаем номер, потом перечитываем подписку. Если другая
+   * попытка появилась после подсчёта, ключ совпадёт и запись не создастся; если до него, мы увидим
+   * её как pending или увидим уже продлённую подписку.
+   */
+  private async chargeRenewal(
+    subscriptionId: string,
+    now: Date,
+    mode: 'auto' | 'manual',
+  ) {
+    const before = await this.db.subscription.findUniqueOrThrow({
+      where: { id: subscriptionId },
+      select: { currentPeriodEnd: true },
+    });
+    const end = before.currentPeriodEnd;
+    const prefix = `renew:${subscriptionId}:${end.toISOString()}:`;
+    const attempts = { idempotencyKey: { startsWith: prefix } };
+    const number = (await this.db.payment.count({ where: attempts })) + 1;
+
+    const pending = await this.db.payment.count({
+      where: { subscriptionId, status: 'pending' },
+    });
+    if (pending > 0) return null; // ждём сверки, чтобы не списать дважды
+
+    if (mode === 'auto') {
+      // Одна попытка на каждые сутки после конца периода: сразу, через 24, 48 и 72 часа.
+      // Последняя совпадает с концом льготного периода. Ручная попытка засчитывается.
+      const days = Math.floor((now.getTime() - end.getTime()) / DAY_MS);
+      const windowStart = new Date(end.getTime() + days * DAY_MS);
+      const tried = await this.db.payment.count({
+        where: { ...attempts, createdAt: { gte: windowStart } },
+      });
+      if (tried > 0) return null;
+    }
+
+    const sub = await this.db.subscription.findUniqueOrThrow({
+      where: { id: subscriptionId },
+      include: {
+        tier: true,
+        creator: true,
+        paymentMethod: true,
+        promoCode: true,
+      },
+    });
+    if (
+      sub.currentPeriodEnd.getTime() !== end.getTime() ||
+      end > now ||
+      (sub.status !== 'active' && sub.status !== 'past_due')
+    )
+      return null;
+
+    const method =
+      sub.paymentMethod && !sub.paymentMethod.removedAt
+        ? sub.paymentMethod
+        : null;
+    let payment: Payment;
+    try {
+      payment = await this.db.payment.create({
+        data: {
+          subscriberId: sub.subscriberId,
+          creatorId: sub.creatorId,
+          tierId: sub.tierId,
+          subscriptionId: sub.id,
+          paymentMethodId: method?.id ?? null,
+          provider: method?.provider ?? null,
+          kind: 'renewal',
+          ...renewalPrice(sub),
+          idempotencyKey: `${prefix}${number}`,
+          createdAt: now,
+        },
+      });
+    } catch (err) {
+      if ((err as { code?: string }).code === 'P2002') return null; // списывает кто-то другой
+      throw err;
+    }
+
+    const outcome: ChargeOutcome = method
+      ? await this.gateways
+          .get(method.provider as CardProvider)
+          .charge(
+            this.chargeRequest(
+              payment,
+              method.token,
+              sub.creator.displayName,
+              sub.tier.title,
+            ),
+          )
+      : { status: 'failed', error: 'no_payment_method' };
+    return this.settle(payment.id, outcome, now);
   }
 
   /** Сверить pending-платёж с провайдером и применить итог. */
@@ -751,6 +856,8 @@ export class SubscriptionsService {
           providerRef: null,
           paymentMethodId: payment.paymentMethodId,
           trialEndsAt: null,
+          canceledAt: null,
+          endedAt: null,
           // Первый платёж со скидкой уже прошёл: осталось months - 1.
           promoCodeId: payment.promoCodeId,
           promoPaymentsLeft: 0,
@@ -818,7 +925,9 @@ export class SubscriptionsService {
             current.currentPeriodEnd.getTime() + PAST_DUE_GRACE_DAYS * DAY_MS;
           await tx.subscription.update({
             where: { id: current.id },
-            data: { status: graceOver ? 'expired' : 'past_due' },
+            data: graceOver
+              ? { status: 'expired', endedAt: now }
+              : { status: 'past_due' },
           });
           if (graceOver)
             await recordSubscriptionEvents(tx, [current], 'ended', now);

@@ -24,6 +24,7 @@ const PRIVATE = [
   '/watch-later',
   '/new',
   '/subscribe/',
+  '/renew/',
   '/buy/',
   '/course/*/buy',
   '/donate/',

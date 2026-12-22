@@ -32,6 +32,7 @@ import {
   UserIcon,
 } from './icons';
 import { useSession } from './session';
+import { SubscriptionNoticeBar } from './SubscriptionNotice';
 import s from './shell.module.css';
 
 const MAIN = [
@@ -292,7 +293,10 @@ function Shell({ children }: { children: ReactNode }) {
             {nav}
           </aside>
         </div>
-        <main className={s.main}>{children}</main>
+        <main className={s.main}>
+          <SubscriptionNoticeBar />
+          {children}
+        </main>
       </div>
 
       <nav className={s.tabs} aria-label={t('Разделы')}>

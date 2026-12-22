@@ -327,8 +327,8 @@ function TierCard({ tier, mine, isOwner }: TierProps) {
       ) : mine.status === 'past_due' ? (
         <>
           <span className={s.tierState}>{t('Не удалось списать оплату')}</span>
-          <Link href="/account" className={s.tierBtnGhost}>
-            {t('Проверить карту')}
+          <Link href={`/renew/${mine.id}`} className={s.tierBtnGhost}>
+            {t('Оплатить')}
           </Link>
         </>
       ) : (

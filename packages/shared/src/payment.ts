@@ -39,6 +39,8 @@ export const subscribeSchema = z.object({
   paymentMethodId: z.string().min(1),
   /** Промокод автора (регистр не важен). */
   promoCode: z.string().trim().max(40).optional(),
+  /** Применить скидку на возвращение, которую показал GET /tiers/:id/quote. */
+  winback: z.boolean().optional(),
 });
 export type SubscribeInput = z.infer<typeof subscribeSchema>;
 

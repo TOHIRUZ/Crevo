@@ -72,6 +72,9 @@ const errorTexts: Record<string, string> = {
   promo_exhausted: 'Промокод уже использовали максимальное число раз.',
   promo_used: 'Вы уже воспользовались этим промокодом.',
   promo_wrong_tier: 'Промокод действует на другой тариф этого автора.',
+  winback_unavailable:
+    'Скидка на возвращение больше не действует. Обновите страницу, чтобы увидеть текущую цену.',
+  nothing_to_retry: 'Подписка уже оплачена или закончилась. Обновите страницу.',
   promo_code_taken: 'Такой промокод у вас уже есть.',
   cannot_donate_to_self: 'Нельзя поддержать самого себя.',
   not_for_sale: 'Этот пост не продаётся.',
@@ -246,6 +249,9 @@ export type Subscription = {
 };
 
 export type MySubscription = Subscription & {
+  /** Сколько спишем при следующем продлении, с учётом промокода. */
+  renewalTiyin: number;
+  tier: { isArchived: boolean };
   creator: {
     id: string;
     handle: string;

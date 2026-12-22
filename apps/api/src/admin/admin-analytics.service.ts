@@ -156,7 +156,7 @@ export class AdminAnalyticsService {
            SUM(l."grossTiyin") AS "gmvTiyin", SUM(l."feeTiyin") AS "feeTiyin",
            SUM(l."grossTiyin") FILTER (WHERE p."kind" IN ('initial','renewal')) AS "subscriptionTiyin",
            SUM(l."grossTiyin") FILTER (WHERE p."kind" = 'donation') AS "donationTiyin",
-           SUM(l."grossTiyin") FILTER (WHERE p."kind" IN ('post_purchase','course_purchase')) AS "postSaleTiyin",
+           SUM(l."grossTiyin") FILTER (WHERE p."kind" IN ('post_purchase','course_purchase','message_purchase')) AS "postSaleTiyin",
            SUM(l."amountTiyin") AS "creatorNetTiyin", COUNT(*) AS "successfulPayments"
          FROM "LedgerEntry" l JOIN "Payment" p ON p."id" = l."paymentId"
          WHERE l."kind" = 'earning' AND l."createdAt" >= $1 AND l."createdAt" < $2

@@ -2,7 +2,13 @@ import { z } from 'zod';
 
 // ---------- Платформы и жалобы ----------
 
-export const CLIENT_PLATFORMS = ['web', 'ios', 'android', 'tv', 'other'] as const;
+export const CLIENT_PLATFORMS = [
+  'web',
+  'ios',
+  'android',
+  'tv',
+  'other',
+] as const;
 export type ClientPlatformName = (typeof CLIENT_PLATFORMS)[number];
 
 export const REPORT_REASONS = [
@@ -32,12 +38,16 @@ export const createReportSchema = z
     postId: z.string().min(1).optional(),
     commentId: z.string().min(1).optional(),
     creatorId: z.string().min(1).optional(),
+    /** Личное сообщение, которое получил жалующийся. */
+    messageId: z.string().min(1).optional(),
     reason: z.enum(REPORT_REASONS),
     details: z.string().trim().max(1000).default(''),
   })
   .refine(
-    (r) => [r.postId, r.commentId, r.creatorId].filter(Boolean).length === 1,
-    { message: 'Укажите что-то одно: пост, комментарий или автора' },
+    (r) =>
+      [r.postId, r.commentId, r.creatorId, r.messageId].filter(Boolean)
+        .length === 1,
+    { message: 'Укажите что-то одно: пост, комментарий, автора или сообщение' },
   );
 export type CreateReportInput = z.infer<typeof createReportSchema>;
 
@@ -45,6 +55,7 @@ export const REPORT_ACTIONS = [
   'dismiss',
   'hide_post',
   'delete_comment',
+  'delete_message',
   'block_user',
 ] as const;
 export type ReportAction = (typeof REPORT_ACTIONS)[number];
@@ -251,15 +262,31 @@ export interface PlatformAnalytics {
     ended: number;
     active: number;
   };
-  donations: { count: number; sumTiyin: number; donors: number; avgTiyin: number };
+  donations: {
+    count: number;
+    sumTiyin: number;
+    donors: number;
+    avgTiyin: number;
+  };
   postSales: {
     count: number;
     sumTiyin: number;
     buyers: number;
-    top: { id: string; title: string; creatorHandle: string; count: number; sumTiyin: number }[];
+    top: {
+      id: string;
+      title: string;
+      creatorHandle: string;
+      count: number;
+      sumTiyin: number;
+    }[];
   };
   /** Длина видео на платформе: сколько залито за период и всего. */
-  media: { videosUploaded: number; videoHours: number; totalVideoHours: number; storageGb: number };
+  media: {
+    videosUploaded: number;
+    videoHours: number;
+    totalVideoHours: number;
+    storageGb: number;
+  };
 }
 
 export const ANALYTICS_EXPORTS = [

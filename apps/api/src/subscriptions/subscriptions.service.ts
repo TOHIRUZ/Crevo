@@ -371,6 +371,75 @@ export class SubscriptionsService {
     );
   }
 
+  /**
+   * Оплата личного сообщения: открывается навсегда, даже если подписка закончится. Только сайт.
+   * Строку сообщения блокируем: двойное нажатие не спишет деньги дважды, а автор не удалит
+   * сообщение, пока идёт оплата.
+   */
+  async purchaseMessage(
+    viewer: Viewer,
+    messageId: string,
+    paymentMethodId: string,
+    now = new Date(),
+  ) {
+    const message = await this.db.directMessage.findUnique({
+      where: { id: messageId },
+      include: {
+        content: true,
+        conversation: {
+          include: {
+            creator: { include: { user: { select: { blockedAt: true } } } },
+          },
+        },
+      },
+    });
+    const creator = message?.conversation.creator;
+    if (
+      !message ||
+      !creator ||
+      message.deletedAt ||
+      message.conversation.userId !== viewer.userId ||
+      creator.deletedAt ||
+      creator.user.blockedAt
+    )
+      throw notFound('Сообщение');
+    const price = message.content.priceTiyin;
+    if (!price || !message.fromCreator) throw badRequest('not_for_sale');
+    if (message.purchasedAt) throw conflict('already_has_access');
+
+    const method = await this.methods.usable(viewer.userId, paymentMethodId);
+    const payment = await this.db.$transaction(async (tx) => {
+      const [row] = await tx.$queryRaw<
+        { purchasedAt: Date | null; deletedAt: Date | null }[]
+      >`SELECT "purchasedAt", "deletedAt" FROM "DirectMessage" WHERE "id" = ${messageId} FOR UPDATE`;
+      if (!row || row.deletedAt) throw notFound('Сообщение');
+      if (row.purchasedAt) throw conflict('already_has_access');
+      const inFlight = await tx.payment.count({
+        where: { messageId, status: 'pending' },
+      });
+      if (inFlight > 0) throw conflict('payment_in_progress');
+      return tx.payment.create({
+        data: {
+          subscriberId: viewer.userId,
+          creatorId: creator.id,
+          messageId,
+          paymentMethodId: method.id,
+          provider: method.provider,
+          kind: 'message_purchase',
+          amountTiyin: price,
+          createdAt: now,
+        },
+      });
+    });
+    return this.chargeOnce(
+      payment,
+      method,
+      creator.displayName,
+      'личное сообщение',
+      now,
+    );
+  }
+
   private async chargeOnce(
     payment: Payment,
     method: { provider: string; token: string },
@@ -733,6 +802,17 @@ export class SubscriptionsService {
             },
           ],
           skipDuplicates: true,
+        });
+
+      // Оплаченное личное сообщение открывается навсегда.
+      if (
+        payment.kind === 'message_purchase' &&
+        payment.status === 'succeeded' &&
+        payment.messageId
+      )
+        await tx.directMessage.updateMany({
+          where: { id: payment.messageId, purchasedAt: null },
+          data: { purchasedAt: now },
         });
 
       let subscriptionId = current?.id ?? null;

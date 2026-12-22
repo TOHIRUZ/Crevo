@@ -5,7 +5,7 @@ import {
   type MediaView,
   type UploadTicket,
 } from '@crevo/shared';
-import { ApiError, badRequest, notFound } from '../common/errors.js';
+import { ApiError, badRequest, conflict, notFound } from '../common/errors.js';
 import type { Viewer } from '../domain/access.js';
 import { requireCreator } from '../creators/creators.service.js';
 import type { Media, Prisma } from '../generated/prisma/client.js';
@@ -190,6 +190,8 @@ export class MediaService {
 
   async remove(viewer: Viewer, mediaId: string) {
     const media = await this.own(viewer, mediaId);
+    // Файл из отправленного сообщения мог купить подписчик: удаляется только вместе с сообщением.
+    if (media.messageContentId) throw conflict('media_in_message');
     await this.db.media.delete({ where: { id: media.id } });
     await this.purge([media]);
   }
@@ -215,6 +217,7 @@ export class MediaService {
       if (
         !m ||
         m.creatorId !== creatorId ||
+        m.messageContentId ||
         m.lessonId ||
         (m.postId && m.postId !== postId)
       ) {
@@ -268,6 +271,7 @@ export class MediaService {
       if (
         !m ||
         m.creatorId !== creatorId ||
+        m.messageContentId ||
         m.postId ||
         m.lessonId ||
         m.courseCoverOf ||
@@ -321,6 +325,7 @@ export class MediaService {
       if (
         !m ||
         m.creatorId !== creatorId ||
+        m.messageContentId ||
         m.postId ||
         (m.lessonId && m.lessonId !== lessonId)
       )
@@ -342,6 +347,38 @@ export class MediaService {
       ),
     );
     return dropped;
+  }
+
+  /**
+   * Прикрепляет файлы к личному сообщению или рассылке. Отправленное сообщение не меняется,
+   * поэтому файлы должны быть готовы сразу.
+   */
+  async attachToMessage(
+    tx: Db,
+    creatorId: string,
+    messageContentId: string,
+    mediaIds: string[],
+  ) {
+    if (!mediaIds.length) return;
+    if (new Set(mediaIds).size !== mediaIds.length)
+      throw badRequest('validation_error', 'mediaIds: повторяются');
+    await this.assertNotCover(tx, mediaIds);
+    for (const [position, id] of mediaIds.entries()) {
+      // Условие в самом UPDATE: один файл не попадёт в два сообщения при двойном нажатии.
+      const res = await tx.media.updateMany({
+        where: {
+          id,
+          creatorId,
+          status: 'ready',
+          postId: null,
+          lessonId: null,
+          messageContentId: null,
+        },
+        data: { messageContentId, position },
+      });
+      if (!res.count)
+        throw badRequest('invalid_media', `Файл ${id} недоступен`);
+    }
   }
 
   /** Обложка курса: как у поста. Возвращает заменённую обложку для удаления после коммита. */
@@ -367,6 +404,7 @@ export class MediaService {
       if (
         !m ||
         m.creatorId !== creatorId ||
+        m.messageContentId ||
         m.postId ||
         m.lessonId ||
         m.coverOf ||

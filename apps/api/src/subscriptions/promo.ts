@@ -35,7 +35,8 @@ export async function resolvePromo(
   const promo = await db.promoCode.findUnique({
     where: { creatorId_code: { creatorId: input.creatorId, code } },
   });
-  if (!promo || promo.disabledAt) throw badRequest('promo_invalid');
+  if (!promo || promo.disabledAt || promo.winback)
+    throw badRequest('promo_invalid');
   if (promo.expiresAt && promo.expiresAt <= now)
     throw badRequest('promo_expired');
   if (
@@ -88,4 +89,19 @@ export async function trialEligible(
     where: { subscriberId, creatorId: tier.creatorId },
   });
   return before === 0;
+}
+
+/** Сколько списать при продлении: скидка действует, пока остались платежи по промокоду. */
+export function renewalPrice(sub: {
+  tier: { priceMonthlyTiyin: number };
+  promoCode: { id: string; percentOff: number } | null;
+  promoPaymentsLeft: number;
+}): { amountTiyin: number; promoCodeId?: string } {
+  const full = sub.tier.priceMonthlyTiyin;
+  return sub.promoCode && sub.promoPaymentsLeft > 0
+    ? {
+        amountTiyin: discounted(full, sub.promoCode.percentOff),
+        promoCodeId: sub.promoCode.id,
+      }
+    : { amountTiyin: full };
 }

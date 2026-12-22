@@ -187,10 +187,15 @@ model Subscription {
   /// trialEndsAt обнуляется после оплаты, поэтому храним отдельно.
   trialStartedAt     DateTime?
   trialConvertedAt   DateTime?
+  /// Когда подписчик сам нажал «Отменить» (null, если возобновил или подписался снова).
+  canceledAt         DateTime?
+  /// Когда подписка закончилась (status = expired). От этой даты считается скидка на возвращение.
+  endedAt            DateTime?
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
-  payments Payment[]
+  payments  Payment[]
+  reminders SubscriptionReminder[]
 
   @@unique([subscriberId, creatorId])
   @@index([status, currentPeriodEnd])
@@ -708,6 +713,8 @@ model PromoCode {
   expiresAt      DateTime?
   /// Автор отключил код: новые подписчики применить не могут, у старых скидка остаётся.
   disabledAt     DateTime?
+  /// Скидка ушедшим подписчикам: применяется сама, ввести её как код нельзя. Включённая у автора одна.
+  winback        Boolean        @default(false)
   createdAt      DateTime       @default(now())
 
   redemptions   PromoRedemption[]
@@ -715,6 +722,30 @@ model PromoCode {
   payments      Payment[]
 
   @@unique([creatorId, code])
+}
+
+/**
+ * Отправленные напоминания о подписке: каждое один раз за оплаченный период.
+ */
+model SubscriptionReminder {
+  subscriptionId String
+  subscription   Subscription             @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  kind           SubscriptionReminderKind
+  /// Конец периода (currentPeriodEnd), о котором напомнили.
+  periodEnd      DateTime
+  sentAt         DateTime                 @default(now())
+
+  @@id([subscriptionId, kind, periodEnd])
+}
+
+enum SubscriptionReminderKind {
+  ending // отменена, скоро закроется доступ
+  trial_ending // скоро кончится пробный период и пройдёт первое списание
+  no_card // скоро продление, а карты нет
+  payment_failed // продление не прошло, идёт льготный период
+  last_chance // последний день льготного периода
+  ended // подписка закончилась
+  new_posts // через неделю после ухода: у автора вышли новые посты
 }
 
 /**

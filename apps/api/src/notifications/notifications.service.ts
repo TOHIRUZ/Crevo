@@ -358,7 +358,7 @@ export class NotificationsService
   }
 
   /** Отправить и убрать токены удалённых приложений. Возвращает, сколько устройств приняли. */
-  private async sendAll(messages: PushMessage[]) {
+  async sendAll(messages: PushMessage[]) {
     if (messages.length === 0) return 0;
     const tickets = await this.push.send(messages);
     let pushed = 0;

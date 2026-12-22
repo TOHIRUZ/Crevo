@@ -95,6 +95,7 @@ export class AccountService {
         status: 'expired' as const,
         cancelAtPeriodEnd: true,
         currentPeriodEnd: now,
+        endedAt: now,
         paymentMethodId: null,
       };
       const leaving = await tx.subscription.findMany({

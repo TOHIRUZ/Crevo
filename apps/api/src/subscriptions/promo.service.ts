@@ -29,7 +29,7 @@ export class PromoService {
 
   async list(viewer: Viewer) {
     const rows = await this.db.promoCode.findMany({
-      where: { creatorId: this.creatorOf(viewer) },
+      where: { creatorId: this.creatorOf(viewer), winback: false },
       include: withTier,
       orderBy: { createdAt: 'desc' },
     });
@@ -71,7 +71,7 @@ export class PromoService {
   /** Отключить или включить код. Скидка у тех, кто уже подписался по нему, сохраняется. */
   async setDisabled(viewer: Viewer, id: string, disabled: boolean) {
     const promo = await this.db.promoCode.findUnique({ where: { id } });
-    if (!promo || promo.creatorId !== this.creatorOf(viewer))
+    if (!promo || promo.winback || promo.creatorId !== this.creatorOf(viewer))
       throw notFound('Промокод');
     const row = await this.db.promoCode.update({
       where: { id },

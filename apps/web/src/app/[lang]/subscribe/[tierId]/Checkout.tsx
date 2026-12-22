@@ -99,7 +99,11 @@ export function Checkout({ params }: { params: Promise<{ tierId: string }> }) {
     try {
       const res = await payAndWait(`/tiers/${tierId}/subscribe`, {
         paymentMethodId: cardId,
-        ...(quote?.promo ? { promoCode: quote.promo.code } : {}),
+        ...(quote?.promo
+          ? quote.promo.code
+            ? { promoCode: quote.promo.code }
+            : { winback: true }
+          : {}),
       });
       if (!res) {
         setError(
@@ -184,7 +188,25 @@ export function Checkout({ params }: { params: Promise<{ tierId: string }> }) {
             {t('{0} дней бесплатно, потом {1} в месяц', trialDays, first)}
           </span>
         )}
-        {quote?.promo && (
+        {quote?.promo && quote.promo.code === null && (
+          <span className={c.offer}>
+            {quote.promo.months > 1
+              ? t(
+                  'С возвращением! Скидка {0}% на {1} мес., {2} вместо {3}',
+                  quote.promo.percentOff,
+                  quote.promo.months,
+                  first,
+                  price,
+                )
+              : t(
+                  'С возвращением! Скидка {0}% на первый месяц, {1} вместо {2}',
+                  quote.promo.percentOff,
+                  first,
+                  price,
+                )}
+          </span>
+        )}
+        {quote?.promo?.code && (
           <span className={c.offer}>
             {quote.promo.months > 1
               ? t(
@@ -208,7 +230,7 @@ export function Checkout({ params }: { params: Promise<{ tierId: string }> }) {
       {isTest && <TestModeNote />}
 
       <div className={s.form}>
-        {quote?.promo ? (
+        {quote?.promo?.code ? (
           <div className={c.promoApplied}>
             <span>{t('Промокод {0} применён', quote.promo.code)}</span>
             <button

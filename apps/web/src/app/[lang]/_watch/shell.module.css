@@ -245,6 +245,25 @@
 .navActive:hover {
   background: color-mix(in srgb, var(--brand) 15%, transparent);
 }
+.messagesBtn {
+  position: relative;
+}
+.messagesBadge {
+  position: absolute;
+  top: 1px;
+  right: -1px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  display: grid;
+  place-items: center;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff;
+  background: #d6337a;
+  box-shadow: 0 0 0 2px var(--background);
+}
 .navCount {
   margin-left: auto;
   min-width: 22px;

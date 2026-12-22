@@ -675,3 +675,13 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* Текст рассылки в списке отправленных */
+.clip {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}

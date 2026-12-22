@@ -90,6 +90,8 @@ model User {
   pollVotes           PollVote[]
   liveChat            LiveChatMessage[]
   liveViews           LiveViewer[]
+  conversations       Conversation[]
+  sentMessages        MessageContent[]
 
   /// Пуш-уведомления о новых постах в приложении (общий выключатель).
   notifyPush Boolean @default(true)
@@ -124,6 +126,11 @@ model CreatorProfile {
   courses       Course[]
   polls         Poll[]
   liveStreams   LiveStream[]
+  conversations Conversation[]
+  messages      MessageContent[]
+
+  /// Подписчики могут писать автору в личные сообщения. Сам автор пишет подписчикам всегда.
+  acceptMessages Boolean @default(true)
 }
 
 /// Ежемесячный тариф автора. level задаёт иерархию: подписка уровня N открывает посты уровней <= N.
@@ -290,28 +297,31 @@ enum MediaStatus {
 /// Фото (и видео в тестовом режиме без Mux) лежат в объектном хранилище по storageKey,
 /// видео в Mux: muxUploadId -> muxAssetId -> muxPlaybackId (подписанное воспроизведение).
 model Media {
-  id                   String         @id @default(cuid())
+  id                   String          @id @default(cuid())
   creatorId            String
-  creator              CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  creator              CreatorProfile  @relation(fields: [creatorId], references: [id], onDelete: Cascade)
   postId               String?
-  post                 Post?          @relation("PostMedia", fields: [postId], references: [id], onDelete: SetNull)
+  post                 Post?           @relation("PostMedia", fields: [postId], references: [id], onDelete: SetNull)
   /// Пост, у которого этот файл обложка.
-  coverOf              Post?          @relation("PostCover")
+  coverOf              Post?           @relation("PostCover")
   /// Урок курса, к которому прикреплён файл (тогда postId пустой).
   lessonId             String?
-  lesson               CourseLesson?  @relation("LessonMedia", fields: [lessonId], references: [id], onDelete: SetNull)
+  lesson               CourseLesson?   @relation("LessonMedia", fields: [lessonId], references: [id], onDelete: SetNull)
   /// Курс, у которого этот файл обложка.
-  courseCoverOf        Course?        @relation("CourseCover")
+  courseCoverOf        Course?         @relation("CourseCover")
+  /// Личное сообщение или рассылка, к которым прикреплён файл (тогда postId и lessonId пустые).
+  messageContentId     String?
+  messageContent       MessageContent? @relation(fields: [messageContentId], references: [id], onDelete: SetNull)
   /// Порядок в посте.
-  position             Int            @default(0)
+  position             Int             @default(0)
   kind                 MediaKind
-  status               MediaStatus    @default(uploading)
+  status               MediaStatus     @default(uploading)
   contentType          String
   sizeBytes            BigInt
-  fileName             String         @default("")
+  fileName             String          @default("")
   storageKey           String?
-  muxUploadId          String?        @unique
-  muxAssetId           String?        @unique
+  muxUploadId          String?         @unique
+  muxAssetId           String?         @unique
   muxPlaybackId        String?
   /// Готовая MP4-копия в Mux для скачивания в приложение: "720p" или "480p" (если исходник меньше 720p).
   muxDownloadRendition String?
@@ -319,11 +329,12 @@ model Media {
   height               Int?
   durationSec          Float?
   errorMessage         String?
-  createdAt            DateTime       @default(now())
-  updatedAt            DateTime       @updatedAt
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
 
   @@index([postId, position])
   @@index([lessonId, position])
+  @@index([messageContentId, position])
   @@index([creatorId, createdAt])
 }
 
@@ -339,6 +350,7 @@ enum PaymentKind {
   donation // разовая поддержка автора (только сайт)
   post_purchase // покупка отдельного поста (только сайт)
   course_purchase // покупка онлайн-курса (только сайт)
+  message_purchase // платное личное сообщение (только сайт)
 }
 
 /// Привязанная карта. Номер карты не храним: только токен провайдера и маску.
@@ -382,6 +394,9 @@ model Payment {
   /// Купленный курс (kind = course_purchase).
   courseId          String?
   course            Course?          @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  /// Оплаченное личное сообщение (kind = message_purchase).
+  messageId         String?
+  directMessage     DirectMessage?   @relation(fields: [messageId], references: [id], onDelete: SetNull)
   /// Сообщение автору к донату.
   message           String?
   /// Для первого платежа заполняется после успешной оплаты.
@@ -808,12 +823,15 @@ model Report {
   comment      Comment?        @relation(fields: [commentId], references: [id], onDelete: SetNull)
   creatorId    String?
   creator      CreatorProfile? @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  /// Личное сообщение: пожаловаться может только его получатель.
+  messageId    String?
+  message      DirectMessage?  @relation(fields: [messageId], references: [id], onDelete: SetNull)
   reason       ReportReason
   details      String          @default("")
   /// Что было на момент жалобы (текст комментария, заголовок поста): остаётся, даже если удалят.
   snapshot     String          @default("")
   status       ReportStatus    @default(open)
-  /// Что сделал админ: dismiss, hide_post, delete_comment, block_user.
+  /// Что сделал админ: dismiss, hide_post, delete_comment, delete_message, block_user.
   action       String?
   resolvedById String?
   resolvedBy   User?           @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
@@ -824,6 +842,7 @@ model Report {
   @@index([postId])
   @@index([commentId])
   @@index([creatorId])
+  @@index([messageId])
 }
 
 /**
@@ -1157,4 +1176,84 @@ model LiveViewer {
 
   @@id([liveId, userId])
   @@index([liveId, lastSeenAt])
+}
+
+// ---------- Личные сообщения ----------
+
+/// Переписка автора с одним подписчиком: одна на пару. Начать может подписчик с действующей
+/// подпиской или автор. Когда подписка закончилась, история остаётся, но писать автору уже нельзя.
+model Conversation {
+  id               String         @id @default(cuid())
+  creatorId        String
+  creator          CreatorProfile @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Время последнего сообщения: по нему сортируется список у подписчика. null: сообщений ещё нет.
+  lastMessageAt    DateTime?
+  /// То же для списка автора, но без рассылок: иначе рассылка подняла бы переписки со всеми сразу.
+  lastPersonalAt   DateTime?
+  /// До какого момента сторона прочитала сообщения собеседника.
+  creatorReadAt    DateTime?
+  userReadAt       DateTime?
+  /// Сторона заблокировала собеседника: новых сообщений не будет ни от кого.
+  creatorBlockedAt DateTime?
+  userBlockedAt    DateTime?
+  /// Без пушей о новых сообщениях.
+  creatorMuted     Boolean        @default(false)
+  userMuted        Boolean        @default(false)
+  createdAt        DateTime       @default(now())
+
+  messages DirectMessage[]
+
+  @@unique([creatorId, userId])
+  @@index([creatorId, lastPersonalAt])
+  @@index([userId, lastMessageAt])
+}
+
+/// Содержимое сообщения отдельно от получателя: у рассылки оно одно на всех.
+model MessageContent {
+  id          String          @id @default(cuid())
+  senderId    String
+  sender      User            @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  /// Автор, если пишет он; у сообщений подписчиков null.
+  creatorId   String?
+  creator     CreatorProfile? @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  text        String          @default("")
+  /// Подпись, которую видно до оплаты (только у платных).
+  teaser      String          @default("")
+  /// Цена открытия в тийинах; null = обычное сообщение. Платными бывают только сообщения автора.
+  priceTiyin  Int?
+  /// Рассылка подписчикам, а не личное сообщение.
+  isBroadcast Boolean         @default(false)
+  /// Рассылка только тем, у кого тариф этого уровня или выше; null = всем подписчикам.
+  minLevel    Int?
+  deletedAt   DateTime?
+  createdAt   DateTime        @default(now())
+
+  media    Media[]
+  messages DirectMessage[]
+
+  @@index([creatorId, isBroadcast, createdAt])
+  @@index([senderId])
+}
+
+/// Сообщение в переписке.
+model DirectMessage {
+  id             String         @id @default(cuid())
+  conversationId String
+  conversation   Conversation   @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  contentId      String
+  content        MessageContent @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  /// true: написал автор, false: подписчик.
+  fromCreator    Boolean
+  /// Подписчик оплатил платное сообщение: оно открыто навсегда.
+  purchasedAt    DateTime?
+  deletedAt      DateTime?
+  createdAt      DateTime       @default(now())
+
+  payments Payment[]
+  reports  Report[]
+
+  @@index([conversationId, createdAt])
+  @@index([contentId])
 }

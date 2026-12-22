@@ -22,6 +22,7 @@ const PRIVATE = [
   '/history',
   '/continue',
   '/watch-later',
+  '/messages',
   '/new',
   '/subscribe/',
   '/buy/',

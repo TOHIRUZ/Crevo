@@ -49,6 +49,8 @@ export type CreatorPage = {
   avatarUrl: string | null;
   coverUrl: string | null;
   subscriberCount: number;
+  /** Автор принимает личные сообщения от подписчиков. */
+  acceptMessages: boolean;
   viewer: {
     isOwner: boolean;
     subscription: {
@@ -95,6 +97,13 @@ const errorTexts: Record<string, string> = {
   no_video: 'В этом посте нет видео.',
   chat_too_fast: 'Слишком часто. Подождите пару секунд.',
   live_not_running: 'Эфир сейчас не идёт.',
+  subscription_required: 'Писать автору могут его подписчики.',
+  messages_closed: 'Автор сейчас не принимает сообщения.',
+  blocked: 'Собеседник ограничил переписку.',
+  blocked_by_me: 'Вы заблокировали собеседника.',
+  unavailable: 'Аккаунт собеседника недоступен.',
+  messages_too_fast: 'Слишком много сообщений подряд. Подождите минуту.',
+  message_purchased: 'Подписчик уже оплатил это сообщение, удалить его нельзя.',
 };
 
 export function errorText(err: unknown): string {

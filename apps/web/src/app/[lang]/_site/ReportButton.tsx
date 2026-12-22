@@ -7,7 +7,7 @@ import { api, errorText, getToken } from '../../../lib/api';
 import { useT } from '../../../lib/i18n';
 import r from './report.module.css';
 
-type Target = { postId: string } | { commentId: string } | { creatorId: string };
+type Target = { postId: string } | { commentId: string } | { creatorId: string } | { messageId: string };
 
 /**
  * «Пожаловаться» на пост, комментарий или автора: окно с причиной и пояснением.
@@ -78,7 +78,9 @@ export function ReportButton({
         ) : (
           <form className={r.body} onSubmit={submit}>
             <h2 className={r.title}>{t('Пожаловаться')}</h2>
-            <p className={r.lead}>{t('Что не так? Жалоба анонимна: автор не узнает, кто её отправил.')}</p>
+            <p className={r.lead}>{'messageId' in target
+                ? t('Модератор увидит это сообщение. Остальная переписка останется личной.')
+                : t('Что не так? Жалоба анонимна: автор не узнает, кто её отправил.')}</p>
             <div className={r.reasons} role="radiogroup">
               {REPORT_REASONS.map((x) => (
                 <label key={x} className={reason === x ? r.reasonOn : r.reason}>

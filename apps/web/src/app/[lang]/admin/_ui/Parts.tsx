@@ -191,6 +191,7 @@ export const PAY_KIND: Record<string, string> = {
   donation: 'Донат',
   post_purchase: 'Покупка поста',
   course_purchase: 'Покупка курса',
+  message_purchase: 'Платное сообщение',
 };
 
 export const PROVIDER: Record<string, string> = {

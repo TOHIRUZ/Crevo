@@ -41,6 +41,7 @@ EAS Update в канал `preview` (API `https://api.crevo.uz`). Ссылка и
 | `src/app/login.tsx`, `signup.tsx` | вход и регистрация (токен в Keychain / Keystore через expo-secure-store) |
 | `src/app/(tabs)/index.tsx` | лента: посты авторов, на которых подписан, кружки авторов сверху |
 | `src/app/(tabs)/subscriptions.tsx` | мои подписки: тариф и статус, только просмотр |
+| `src/app/(tabs)/messages.tsx`, `chat/[id].tsx` | личные сообщения; платные видны закрытыми, без цены и ссылки на оплату |
 | `src/app/(tabs)/account.tsx` | профиль и выход |
 | `src/app/c/[handle].tsx` | страница автора: шапка, статус подписки, посты |
 | `src/app/post/[id].tsx` | пост целиком: текст, фото, видео (expo-video, HLS от Mux или файл в тестовом режиме) |

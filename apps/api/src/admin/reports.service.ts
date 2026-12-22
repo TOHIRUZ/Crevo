@@ -23,7 +23,20 @@ export class ReportsService {
       throw new ApiError(HttpStatus.TOO_MANY_REQUESTS, 'too_many_attempts');
 
     let snapshot = '';
-    if (input.commentId) {
+    if (input.messageId) {
+      // Переписка личная: пожаловаться может только тот, кому сообщение пришло.
+      const m = await this.db.directMessage.findUnique({
+        where: { id: input.messageId },
+        include: { content: true, conversation: true },
+      });
+      const recipient =
+        m &&
+        (m.fromCreator
+          ? m.conversation.userId === viewer.userId
+          : m.conversation.creatorId === viewer.creatorProfileId);
+      if (!m || m.deletedAt || !recipient) throw notFound('Сообщение');
+      snapshot = (m.content.text || m.content.teaser).slice(0, 1000);
+    } else if (input.commentId) {
       const c = await this.db.comment.findUnique({ where: { id: input.commentId } });
       if (!c) throw notFound('Комментарий');
       snapshot = c.body.slice(0, 1000);
@@ -40,6 +53,7 @@ export class ReportsService {
       postId: input.postId ?? null,
       commentId: input.commentId ?? null,
       creatorId: input.creatorId ?? null,
+      messageId: input.messageId ?? null,
     };
     // Повторная жалоба на то же самое, пока первая не разобрана, новую не создаёт.
     const open = await this.db.report.findFirst({

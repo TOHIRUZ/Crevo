@@ -15,6 +15,7 @@ import {
 import f from '../../_auth/form.module.css';
 import { Avatar } from '../../_site/Avatar';
 import { plural, postKind, type WatchItem } from '../../_watch/format';
+import { MessageButton } from '../../messages/MessageButton';
 import { LiveRow, useLiveLists } from '../../_live/LiveCards';
 import { LoadMore, SkeletonGrid } from '../../_watch/Lists';
 import { useSignedIn } from '../../_watch/session';
@@ -218,6 +219,9 @@ export function CreatorView({
                   {t('Подписаться от {0} в месяц', formatSum(minPrice))}
                 </button>
               )
+            )}
+            {!isOwner && subscribed && creator.acceptMessages && (
+              <MessageButton creatorId={creator.id} className={s.btnGhost} />
             )}
             {!isOwner && (
               <Link href={`/donate/${creator.handle}`} className={s.btnGhost}>

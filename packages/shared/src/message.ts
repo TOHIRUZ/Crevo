@@ -199,3 +199,33 @@ export type SubscriberRow = {
 
 /** Пуш о личном сообщении: приложение открывает переписку. */
 export type MessagePushData = { type: 'message'; conversationId: string };
+
+/**
+ * Обновить открытую переписку свежей последней страницей: после оплаты закрытое сообщение
+ * открывается, а у автора появляется «куплено». Остальные сообщения не трогаем, чтобы
+ * у видео не менялась ссылка во время просмотра.
+ * reset: старое показывать нельзя (между ним и страницей пропуск или в нём есть закрытое,
+ * которое могли купить), остаётся только страница, раннее подгрузится заново.
+ */
+export function refreshMessages(
+  prev: DirectMessageView[],
+  page: DirectMessageView[],
+): { messages: DirectMessageView[]; reset: boolean } {
+  const shown = new Map(prev.map((m) => [m.id, m]));
+  const fresh = new Set(page.map((m) => m.id));
+  const rest = prev.filter((m) => !fresh.has(m.id));
+  if (rest.length === prev.length || rest.some((m) => m.locked))
+    return { messages: page, reset: true };
+  return {
+    messages: [
+      ...rest,
+      ...page.map((m) => {
+        const old = shown.get(m.id);
+        return old && old.locked === m.locked && old.purchased === m.purchased
+          ? old
+          : m;
+      }),
+    ],
+    reset: false,
+  };
+}

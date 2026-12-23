@@ -51,6 +51,13 @@ export class CreatorsController {
     return this.creators.updateProfile(viewer, body);
   }
 
+  /** Кабинет автора: выбранный режим и сколько чего уже создано. */
+  @Get('creators/me/studio')
+  @UseGuards(AuthGuard)
+  studio(@CurrentViewer() viewer: Viewer) {
+    return this.creators.studioSummary(viewer);
+  }
+
   /** Популярные авторы для главной: больше подписчиков и публикаций выше. */
   @Get('creators')
   @Header('Cache-Control', 'public, max-age=120')

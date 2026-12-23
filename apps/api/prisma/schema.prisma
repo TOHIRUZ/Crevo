@@ -29,6 +29,13 @@ enum SubscriptionStatus {
   expired // доступа нет
 }
 
+/// Что публикует автор: под это настроен его кабинет. На доступ зрителей не влияет.
+enum StudioMode {
+  content // посты и эфиры по подписке
+  courses // курсы с уроками и домашними заданиями
+  both
+}
+
 enum PostVisibility {
   public // видят все, включая гостей
   subscribers // любая действующая подписка на автора
@@ -105,6 +112,8 @@ model CreatorProfile {
   bio         String    @default("")
   avatarUrl   String?
   coverUrl    String?
+  /// null: автор ещё не выбирал (страница создана до появления выбора), кабинет показывает всё.
+  studioMode  StudioMode?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   /// Автор удалил аккаунт: страница и посты удалены, журнал доходов и выплат остаётся.

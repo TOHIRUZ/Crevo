@@ -4,10 +4,12 @@ import { useT } from '../../../../lib/i18n';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
-import { creatorProfileInputSchema } from '@crevo/shared';
+import { creatorProfileInputSchema, type StudioMode } from '@crevo/shared';
 import { api, errorText, type CreatorProfile } from '../../../../lib/api';
 import s from '../../_auth/form.module.css';
 import { useMe } from '../../_auth/useMe';
+import { resetSession } from '../../_watch/session';
+import { ModeChoice } from '../../studio/ModeChoice';
 
 export function CreatorForm() {
   const t = useT();
@@ -15,6 +17,7 @@ export function CreatorForm() {
   const { me, error: loadError } = useMe('/creator/new');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<StudioMode | null>(null);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -24,6 +27,7 @@ export function CreatorForm() {
       handle: form.get('handle'),
       displayName: form.get('displayName'),
       ...(bio ? { bio } : {}),
+      ...(mode ? { studioMode: mode } : {}),
     });
     if (!parsed.success) {
       const field = parsed.error.issues[0]?.path[0];
@@ -36,11 +40,17 @@ export function CreatorForm() {
       );
       return;
     }
+    if (!mode) {
+      setError(t('Выберите, что будете публиковать.'));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       await api<CreatorProfile>('/creators', { body: parsed.data, auth: true });
-      router.push('/account');
+      // Сеанс запомнил, что страницы автора нет: загрузим заново.
+      resetSession();
+      router.push('/studio');
     } catch (err) {
       setError(errorText(err));
       setBusy(false);
@@ -58,7 +68,7 @@ export function CreatorForm() {
           {t('Ваша страница автора: crevo.uz/@{0}', me.creatorProfile.handle)}
         </p>
         <div className={s.actions}>
-          <Link href="/account" className={s.linkBtn}>
+          <Link href="/studio" className={s.linkBtn}>
             {t('В кабинет')}
           </Link>
         </div>
@@ -80,6 +90,20 @@ export function CreatorForm() {
             {error}
           </div>
         )}
+        <div className={s.field}>
+          <span className={s.label}>{t('Что вы будете публиковать?')}</span>
+          <ModeChoice
+            value={mode}
+            onChange={(next) => {
+              setMode(next);
+              setError(null);
+            }}
+            stacked
+          />
+          <span className={s.hint}>
+            {t('Кабинет настроится под ваш выбор. Его можно поменять позже.')}
+          </span>
+        </div>
         <label className={s.field}>
           <span className={s.label}>{t('Адрес страницы')}</span>
           <span className={s.prefixWrap}>

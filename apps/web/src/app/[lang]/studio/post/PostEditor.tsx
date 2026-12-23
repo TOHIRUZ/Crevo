@@ -118,7 +118,7 @@ export function PostEditor() {
   const [round, setRound] = useState(0);
   const done = () => {
     setRound((r) => r + 1);
-    router.push('/studio');
+    router.push('/studio/posts');
   };
   return (
     <Editor key={`${postId ?? 'new'}:${round}`} postId={postId} onDone={done} />
@@ -531,7 +531,7 @@ function Editor({
         <h1 className={f.title}>
           {postId ? t('Изменить пост') : t('Новый пост')}
         </h1>
-        <Link href="/studio" className={f.muted}>
+        <Link href="/studio/posts" className={f.muted}>
           {t('← К публикациям')}
         </Link>
       </div>

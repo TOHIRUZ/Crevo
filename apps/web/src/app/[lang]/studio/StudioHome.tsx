@@ -1,156 +1,97 @@
 'use client';
 
-import { useT } from '../../../lib/i18n';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import type { PostView } from '@crevo/shared';
-import { api, creatorPath, errorText } from '../../../lib/api';
+import type { StudioMode, StudioSummary } from '@crevo/shared';
+import { api, errorText } from '../../../lib/api';
+import { useT } from '../../../lib/i18n';
 import f from '../_auth/form.module.css';
 import { useMe } from '../_auth/useMe';
-import { mediaSummary, postStatus, visibilityLabels } from './format';
+import { StudioCourses } from './courses/StudioCourses';
+import { FirstSteps } from './FirstSteps';
+import { HiddenSections } from './HiddenSections';
+import { saveStudioMode } from './mode';
+import { ModeChoice } from './ModeChoice';
+import { StudioPosts } from './posts/StudioPosts';
 import s from './studio.module.css';
 
-type Page = { items: PostView[]; nextCursor: string | null };
-
-/** Список своих постов: черновики, отложенные и опубликованные. */
+/** Главная кабинета: первые шаги и список того, что автор публикует. */
 export function StudioHome() {
   const t = useT();
   const { me, error: meError } = useMe('/studio');
-  const [posts, setPosts] = useState<PostView[] | null>(null);
-  const [cursor, setCursor] = useState<string | null>(null);
+  const [summary, setSummary] = useState<StudioSummary | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const handle = me?.creatorProfile?.handle;
-
-  function load(after: string | null) {
-    const q = after ? `?cursor=${encodeURIComponent(after)}` : '';
-    return api<Page>(`/creators/${handle}/posts${q}`, { auth: true })
-      .then((page) => {
-        setPosts((prev) =>
-          after && prev ? [...prev, ...page.items] : page.items,
-        );
-        setCursor(page.nextCursor);
-      })
-      .catch(setError);
-  }
+  const [busy, setBusy] = useState(false);
+  const isCreator = Boolean(me?.creatorProfile);
 
   useEffect(() => {
-    if (!handle) return;
+    if (!isCreator) return;
     let cancelled = false;
-    api<Page>(`/creators/${handle}/posts`, { auth: true })
-      .then((page) => {
-        if (cancelled) return;
-        setPosts(page.items);
-        setCursor(page.nextCursor);
-      })
+    api<StudioSummary>('/creators/me/studio', { auth: true })
+      .then((r) => !cancelled && setSummary(r))
       .catch((err: unknown) => !cancelled && setError(err));
     return () => {
       cancelled = true;
     };
-  }, [handle]);
+  }, [isCreator]);
 
-  if (meError || error)
-    return <div className={f.error}>{errorText(meError ?? error)}</div>;
+  async function choose(mode: StudioMode) {
+    setBusy(true);
+    setError(null);
+    try {
+      await saveStudioMode(mode);
+      setSummary((x) => x && { ...x, studioMode: mode });
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (meError) return <div className={f.error}>{errorText(meError)}</div>;
   if (!me) return <p className={f.muted}>{t('Загрузка…')}</p>;
   if (!me.creatorProfile) {
     return (
       <div className={s.empty}>
-        <strong>{t('Публикации доступны авторам')}</strong>
-        <span>{t('Создайте страницу автора, чтобы выкладывать посты.')}</span>
+        <strong>{t('Кабинет доступен авторам')}</strong>
         <Link href="/creator/new" className={s.btn}>
           {t('Создать страницу автора')}
         </Link>
       </div>
     );
   }
+  if (!summary)
+    return error ? (
+      <div className={f.error}>{errorText(error)}</div>
+    ) : (
+      <p className={f.muted}>{t('Загрузка…')}</p>
+    );
 
+  const mode = summary.studioMode;
   return (
     <>
-      <div className={s.head}>
-        <div>
-          <h1 className={f.title}>{t('Публикации')}</h1>
-          <p className={f.lead}>
-            <Link href={creatorPath(me.creatorProfile.handle)}>
-              crevo.uz/@{me.creatorProfile.handle} →
-            </Link>
+      {error !== null && <div className={f.error}>{errorText(error)}</div>}
+      {mode === null ? (
+        // Страница создана до появления выбора: спрашиваем один раз.
+        <section className={s.panel} aria-busy={busy}>
+          <h2 className={s.sectionTitle}>{t('Что вы публикуете?')}</h2>
+          <p className={f.muted}>
+            {t(
+              'Уберём из кабинета лишние разделы. Уже опубликованное останется, выбор можно поменять в «Настройке».',
+            )}
           </p>
-        </div>
-        <Link href="/studio/post" className={s.btn}>
-          {t('+ Новый пост')}
-        </Link>
-      </div>
-
-      {posts === null ? (
-        <p className={f.muted} style={{ marginTop: 24 }}>
-          {t('Загрузка…')}
-        </p>
-      ) : posts.length === 0 ? (
-        <div className={s.empty}>
-          <strong>{t('Пока нет ни одного поста')}</strong>
-          <span>
-            {t('Добавьте текст, фото или видео и выберите, кому они доступны.')}
-          </span>
-          <Link href="/studio/post" className={s.btn}>
-            {t('Написать первый пост')}
-          </Link>
-        </div>
+          <ModeChoice
+            value={null}
+            onChange={(next) => !busy && void choose(next)}
+          />
+        </section>
       ) : (
-        <div className={s.list}>
-          {posts.map((p) => {
-            const cover = p.media.find((m) =>
-              m.kind === 'image' ? m.url : m.posterUrl,
-            );
-            const coverUrl = cover
-              ? cover.kind === 'image'
-                ? cover.url
-                : cover.posterUrl
-              : null;
-            return (
-              <Link
-                key={p.id}
-                href={`/studio/post?id=${p.id}`}
-                className={s.row}
-              >
-                {coverUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={coverUrl} alt="" className={s.thumb} />
-                ) : (
-                  <span className={s.thumb}>
-                    {p.mediaCount.video ? '▶' : '✎'}
-                  </span>
-                )}
-                <div>
-                  <div className={s.rowTitle}>{p.title}</div>
-                  <div className={s.meta}>
-                    <span className={p.draft ? s.badgeDraft : s.badge}>
-                      {postStatus(p)}
-                    </span>
-                    <span className={s.badge}>
-                      {p.visibility === 'tier'
-                        ? t('Тариф «{0}» и выше', p.minTier?.title)
-                        : t(visibilityLabels[p.visibility])}
-                    </span>
-                    {mediaSummary(p.mediaCount) && (
-                      <span className={s.badge}>
-                        {mediaSummary(p.mediaCount)}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <span className={f.muted}>{t('Изменить →')}</span>
-              </Link>
-            );
-          })}
-          {cursor && (
-            <button
-              type="button"
-              className={s.ghost}
-              onClick={() => void load(cursor)}
-            >
-              {t('Показать ещё')}
-            </button>
-          )}
-        </div>
+        <>
+          <HiddenSections mode={mode} summary={summary} />
+          <FirstSteps mode={mode} summary={summary} />
+        </>
       )}
+      {mode === 'courses' ? <StudioCourses /> : <StudioPosts />}
     </>
   );
 }

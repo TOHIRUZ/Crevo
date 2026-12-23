@@ -185,8 +185,14 @@
   grid-template-columns: repeat(3, 1fr);
   gap: 10px;
 }
+.choicesStack {
+  composes: choices;
+  grid-template-columns: 1fr;
+}
 .choice {
+  position: relative;
   display: grid;
+  align-content: start;
   gap: 4px;
   padding: 14px;
   border-radius: 14px;
@@ -359,6 +365,64 @@
     background: #33270c;
     border-color: #57431a;
   }
+}
+
+/* Выбор «что публикую» и первые шаги */
+.panel {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 28px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+}
+.choice:focus-within {
+  border-color: var(--brand);
+}
+.firstSteps {
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+.firstSteps li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.firstSteps a {
+  font-weight: 600;
+  color: var(--brand);
+}
+.stepMark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  border: 1.5px solid var(--line-strong);
+}
+.stepDone {
+  composes: stepMark;
+  color: #fff;
+  border-color: transparent;
+  background: #16a34a;
+}
+.hiddenNote {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-bottom: 24px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.hiddenNote a {
+  color: var(--brand);
+  font-weight: 600;
 }
 
 /* Обложка поста */

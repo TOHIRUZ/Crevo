@@ -109,6 +109,7 @@ function Shell({ children }: { children: ReactNode }) {
       (pathname.startsWith('/course/') || pathname.startsWith('/lesson/')));
   const me = session?.me;
   const isCreator = Boolean(me?.creatorProfile);
+  const makesCourses = me?.creatorProfile?.studioMode === 'courses';
 
   const nav = (
     <nav className={s.navList} aria-label={t('Разделы')}>
@@ -227,9 +228,9 @@ function Shell({ children }: { children: ReactNode }) {
           </button>
           {isCreator && (
             <Link
-              href="/studio/post"
+              href={makesCourses ? '/studio/course' : '/studio/post'}
               className={s.createBtn}
-              title={t('Новая публикация')}
+              title={makesCourses ? t('Новый курс') : t('Новая публикация')}
             >
               <PlusIcon size={20} />
               <span>{t('Создать')}</span>

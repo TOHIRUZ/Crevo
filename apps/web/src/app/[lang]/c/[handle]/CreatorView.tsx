@@ -280,7 +280,9 @@ export function CreatorView({
             </p>
           )}
         </section>
-      ) : shown.length === 0 ? (
+      ) : shown.length === 0 &&
+        tab === 'all' &&
+        courses.length > 0 ? null : shown.length === 0 ? (
         <div className={s.empty}>
           {tab === 'all'
             ? t('Здесь пока нет публикаций.')

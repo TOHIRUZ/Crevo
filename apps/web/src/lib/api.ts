@@ -1,5 +1,6 @@
 'use client';
 
+import type { StudioMode } from '@crevo/shared';
 import { t, intlLocale } from './i18n';
 /** Клиент API ядра подписок для браузера. Токен входа хранится в localStorage. */
 
@@ -21,6 +22,8 @@ export type CreatorProfile = {
   handle: string;
   displayName: string;
   bio: string | null;
+  /** null: автор ещё не выбирал, что публикует. */
+  studioMode: StudioMode | null;
 };
 
 export type AuthResult = { token: string; user: PublicUser };

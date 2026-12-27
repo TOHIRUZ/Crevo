@@ -17,6 +17,20 @@ export const subscriptionStatusSchema = z.enum([
 ]);
 export type SubscriptionStatus = z.infer<typeof subscriptionStatusSchema>;
 
+/** Льготный период после неудачного продления: доступ открыт, пока пробуем списать ещё раз. */
+export const PAST_DUE_GRACE_DAYS = 3;
+
+/** До какого момента подписка открывает доступ (с льготным периодом); null, если уже закончилась. */
+export function accessUntil(sub: {
+  status: SubscriptionStatus;
+  currentPeriodEnd: Date | string;
+}): Date | null {
+  if (sub.status === 'expired') return null;
+  const end = new Date(sub.currentPeriodEnd).getTime();
+  const grace = sub.status === 'past_due' ? PAST_DUE_GRACE_DAYS : 0;
+  return new Date(end + grace * 24 * 60 * 60 * 1000);
+}
+
 export const MAX_TRIAL_DAYS = 30;
 
 /**
@@ -100,8 +114,57 @@ export interface CheckoutQuote {
   priceTiyin: number;
   /** Пробный период, если подписчику он положен (впервые у этого автора). */
   trialDays: number;
-  promo: { code: string; percentOff: number; months: number } | null;
+  /** Скидка: промокод или, если code = null, скидка на возвращение ушедшему подписчику. */
+  promo: { code: string | null; percentOff: number; months: number } | null;
   /** Первое списание: сумма и когда (сразу или после пробного периода). */
   firstChargeTiyin: number;
   firstChargeAt: string;
+}
+
+// ---------- Возврат подписчиков ----------
+
+/**
+ * Скидка ушедшим: открывается через AFTER дней после окончания подписки и действует WINDOW дней.
+ * Один раз на подписчика у каждого автора, иначе можно отписываться ради скидки каждый месяц.
+ */
+export const WINBACK_AFTER_DAYS = 3;
+export const WINBACK_WINDOW_DAYS = 30;
+
+/** PUT /creators/me/winback: включить или изменить скидку ушедшим; enabled = false выключает. */
+export const setWinbackSchema = z.discriminatedUnion('enabled', [
+  z.object({
+    enabled: z.literal(true),
+    percentOff: z.number().int().min(5).max(90),
+    months: z.number().int().min(1).max(12),
+  }),
+  z.object({ enabled: z.literal(false) }),
+]);
+export type SetWinbackInput = z.infer<typeof setWinbackSchema>;
+
+export interface WinbackSettings {
+  /** null: скидка выключена. */
+  offer: { percentOff: number; months: number } | null;
+  /** Скольким ушедшим скидка доступна прямо сейчас (или была бы, если её включить). */
+  eligible: number;
+  /** Сколько человек вернулись со скидкой за всё время. */
+  returned: number;
+}
+
+/** Что важно подписчику о его подписке: плашка на сайте. */
+export type SubscriptionNoticeKind =
+  | 'payment_failed' // продление не прошло, доступ до until
+  | 'no_card' // скоро продление, а карты нет
+  | 'trial_ending' // скоро первое списание
+  | 'ending' // отменена, доступ до until
+  | 'winback'; // подписка закончилась, есть скидка до until
+
+/** GET /me/subscription-notices, самое срочное первым. Только сайт: здесь есть скидки. */
+export interface SubscriptionNotice {
+  kind: SubscriptionNoticeKind;
+  subscriptionId: string;
+  creator: { handle: string; displayName: string };
+  tier: { id: string; title: string; isArchived: boolean };
+  until: string;
+  /** Для winback. */
+  offer: { percentOff: number; months: number } | null;
 }

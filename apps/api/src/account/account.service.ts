@@ -91,10 +91,23 @@ export class AccountService {
     });
 
     await this.db.$transaction(async (tx) => {
+      // Личные сообщения: переписки пользователя уходят вместе с аккаунтом с обеих сторон.
+      // У автора вместе с ними рассылки и платные сообщения. Платежи за них остаются.
+      await tx.conversation.deleteMany({
+        where: {
+          OR: [
+            { userId: user.id },
+            ...(profile ? [{ creatorId: profile.id }] : []),
+          ],
+        },
+      });
+      await tx.messageContent.deleteMany({ where: { senderId: user.id } });
+
       const ended = {
         status: 'expired' as const,
         cancelAtPeriodEnd: true,
         currentPeriodEnd: now,
+        endedAt: now,
         paymentMethodId: null,
       };
       const leaving = await tx.subscription.findMany({

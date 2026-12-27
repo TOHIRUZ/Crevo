@@ -153,6 +153,8 @@ export class PayoutsService {
             tier: { select: { title: true } },
             post: { select: { title: true } },
             course: { select: { title: true } },
+            // Подпись платного сообщения показываем автору как название покупки.
+            directMessage: { select: { content: { select: { teaser: true } } } },
             message: true,
           },
         },
@@ -190,7 +192,9 @@ export class PayoutsService {
         tierTitle: e.payment?.tier?.title ?? null,
         postTitle: e.payment?.post?.title ?? null,
         courseTitle: e.payment?.course?.title ?? null,
-        message: e.payment?.message ?? null,
+        message:
+          e.payment?.message ??
+          (e.payment?.directMessage?.content.teaser || null),
         kind: e.payment?.kind ?? null,
       })),
       rules: {

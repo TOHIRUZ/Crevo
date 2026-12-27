@@ -1,5 +1,6 @@
 'use client';
 
+import type { StudioMode } from '@crevo/shared';
 import { t, intlLocale } from './i18n';
 /** Клиент API ядра подписок для браузера. Токен входа хранится в localStorage. */
 
@@ -21,6 +22,8 @@ export type CreatorProfile = {
   handle: string;
   displayName: string;
   bio: string | null;
+  /** null: автор ещё не выбирал, что публикует. */
+  studioMode: StudioMode | null;
 };
 
 export type AuthResult = { token: string; user: PublicUser };
@@ -56,6 +59,17 @@ const errorTexts: Record<string, string> = {
   live_not_scheduled: 'Эфир уже начался или закончился.',
   invalid_media:
     'Один из файлов недоступен или не загрузился. Уберите его из поста.',
+  media_in_message: 'Файл отправлен в сообщении: удалите само сообщение.',
+  subscription_required: 'Писать автору могут его подписчики.',
+  messages_closed: 'Автор сейчас не принимает сообщения.',
+  blocked: 'Собеседник ограничил переписку.',
+  blocked_by_me: 'Вы заблокировали собеседника.',
+  unavailable: 'Аккаунт собеседника недоступен.',
+  messages_too_fast: 'Слишком много сообщений подряд. Подождите минуту.',
+  message_purchased: 'Подписчик уже оплатил это сообщение, удалить его нельзя.',
+  cannot_message_self: 'Нельзя написать самому себе.',
+  no_recipients: 'Отправлять некому: нет подходящих подписчиков.',
+  too_many_broadcasts: 'Сегодня уже отправлено 10 рассылок. Попробуйте завтра.',
   invalid_tier: 'Выбранный тариф не найден.',
   too_large: 'Файл слишком большой.',
   upload_failed: 'Не удалось загрузить файл. Попробуйте ещё раз.',
@@ -72,10 +86,13 @@ const errorTexts: Record<string, string> = {
   promo_exhausted: 'Промокод уже использовали максимальное число раз.',
   promo_used: 'Вы уже воспользовались этим промокодом.',
   promo_wrong_tier: 'Промокод действует на другой тариф этого автора.',
+  winback_unavailable:
+    'Скидка на возвращение больше не действует. Обновите страницу, чтобы увидеть текущую цену.',
+  nothing_to_retry: 'Подписка уже оплачена или закончилась. Обновите страницу.',
   promo_code_taken: 'Такой промокод у вас уже есть.',
   cannot_donate_to_self: 'Нельзя поддержать самого себя.',
-  not_for_sale: 'Этот пост не продаётся.',
-  already_has_access: 'Пост уже открыт вам.',
+  not_for_sale: 'Это не продаётся.',
+  already_has_access: 'Это уже открыто вам.',
   subscription_canceled_use_resume:
     'Подписка отменена, но ещё действует. Возобновите её в кабинете.',
   cannot_subscribe_to_self: 'Нельзя подписаться на собственную страницу.',
@@ -246,6 +263,9 @@ export type Subscription = {
 };
 
 export type MySubscription = Subscription & {
+  /** Сколько спишем при следующем продлении, с учётом промокода. */
+  renewalTiyin: number;
+  tier: { isArchived: boolean };
   creator: {
     id: string;
     handle: string;
@@ -312,6 +332,8 @@ export type CreatorPage = {
   avatarUrl: string | null;
   coverUrl: string | null;
   subscriberCount: number;
+  /** Автор принимает личные сообщения от подписчиков. */
+  acceptMessages: boolean;
   tiers: CreatorTier[];
   /** null для гостя. */
   viewer: {

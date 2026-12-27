@@ -8,8 +8,10 @@ import { Platform } from 'react-native';
 import type {
   HomeworkPushData,
   LivePushData,
+  MessagePushData,
   PostPushData,
   ReplyPushData,
+  SubscriptionPushData,
 } from '@crevo/shared';
 import { api } from './api';
 import { currentLang } from './i18n';
@@ -105,6 +107,8 @@ export function useOpenFromPush(enabled: boolean) {
       | Partial<PostPushData>
       | Partial<HomeworkPushData>
       | Partial<LivePushData>
+      | Partial<SubscriptionPushData>
+      | Partial<MessagePushData>
       | undefined;
     if (data?.type === 'new_post' && data.postId) {
       router.push(`/post/${data.postId}`);
@@ -112,6 +116,12 @@ export function useOpenFromPush(enabled: boolean) {
       router.push(`/lesson/${data.lessonId}`);
     } else if (data?.type === 'live' && data.liveId) {
       router.push(`/live/${data.liveId}`);
+    } else if (data?.type === 'subscription') {
+      if (data.open === 'creator' && data.handle)
+        router.push(`/c/${data.handle}`);
+      else router.push('/subscriptions');
+    } else if (data?.type === 'message' && data.conversationId) {
+      router.push(`/chat/${data.conversationId}`);
     }
   }, [enabled, response]);
 }

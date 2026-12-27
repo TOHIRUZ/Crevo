@@ -1,0 +1,716 @@
+/* Высота на весь экран под шапкой: прокручиваются список и переписка, а не страница. */
+.frame {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  height: calc(100dvh - var(--top-h));
+  border-top: 1px solid var(--line);
+}
+.loading,
+.listNote {
+  padding: 24px;
+  color: var(--muted);
+}
+
+/* Список переписок */
+.list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+}
+.listHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 18px 10px;
+}
+.listHead h1 {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.newBtn {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--brand-gradient);
+  cursor: pointer;
+}
+.tabs {
+  display: flex;
+  gap: 6px;
+  padding: 0 18px 10px;
+}
+.tab,
+.tabOn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 99px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--foreground);
+  background: var(--surface-alt);
+  cursor: pointer;
+}
+.tabOn {
+  color: var(--background);
+  background: var(--foreground);
+}
+.tab i,
+.tabOn i,
+.rowBottom i {
+  flex: none;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 6px;
+  display: grid;
+  place-items: center;
+  border-radius: 99px;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 800;
+  color: #fff;
+  background: #d6337a;
+}
+.broadcastLink {
+  padding: 4px 18px 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--brand);
+}
+.rows {
+  display: flex;
+  flex-direction: column;
+  padding: 0 8px 16px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border-radius: 14px;
+}
+.row:hover {
+  background: var(--surface-alt);
+}
+.rowOn,
+.rowOn:hover {
+  background: color-mix(in srgb, var(--brand) 13%, transparent);
+}
+.rowMain {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+}
+.rowTop,
+.rowBottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.rowTop strong,
+.preview,
+.previewNew {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rowTop time {
+  flex: none;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.preview,
+.previewNew {
+  font-size: 14px;
+  color: var(--muted);
+}
+.previewNew {
+  font-weight: 600;
+  color: var(--foreground);
+}
+.moreBtn {
+  align-self: center;
+  margin: 8px 0;
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 99px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--foreground);
+  background: transparent;
+  cursor: pointer;
+}
+
+/* Переписка */
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.placeholder {
+  margin: auto;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+}
+.placeholder a {
+  color: var(--brand);
+  font-weight: 600;
+}
+.chatHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.back {
+  display: none;
+}
+.chatTitle {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  line-height: 1.3;
+}
+.chatTitle strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chatTitle small {
+  color: var(--muted);
+}
+.menu {
+  position: relative;
+}
+.menu summary {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  list-style: none;
+  cursor: pointer;
+}
+.menu summary::-webkit-details-marker {
+  display: none;
+}
+.menu summary:hover {
+  background: var(--surface-alt);
+}
+.menu > div {
+  position: absolute;
+  z-index: 5;
+  top: 44px;
+  right: 0;
+  display: grid;
+  min-width: 220px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.3);
+}
+.menu > div button {
+  padding: 11px 12px;
+  border: 0;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  color: var(--foreground);
+  background: transparent;
+  cursor: pointer;
+}
+.menu > div button:hover {
+  background: var(--surface-alt);
+}
+
+.messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px;
+  scroll-behavior: auto;
+}
+/* Мало сообщений: прижимаем их к полю ввода. */
+.messages > :first-child {
+  margin-top: auto;
+}
+.emptyChat {
+  align-self: center;
+  margin-bottom: auto;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+}
+.item {
+  display: flex;
+  flex-direction: column;
+}
+.day {
+  align-self: center;
+  margin: 12px 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.mine,
+.theirs {
+  display: flex;
+}
+.mine {
+  justify-content: flex-end;
+}
+.bubble {
+  max-width: min(520px, 82%);
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, auto);
+  gap: 8px;
+  padding: 10px 13px 7px;
+  border-radius: 18px 18px 18px 5px;
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+}
+.mine .bubble {
+  border-radius: 18px 18px 5px 18px;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--brand) 15%, var(--background));
+}
+.text {
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.meta {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.meta button,
+.metaBtn {
+  order: -1;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+.meta button:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+}
+/* С мышью действия видны при наведении, на телефоне всегда. */
+@media (hover: hover) {
+  .meta button {
+    opacity: 0;
+  }
+  .bubble:hover .meta button,
+  .meta button:focus-visible {
+    opacity: 1;
+  }
+}
+.seen {
+  align-self: flex-end;
+  margin: 3px 6px 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.photo img,
+.photos img {
+  display: block;
+  width: 100%;
+  border-radius: 12px;
+}
+.photo img {
+  max-height: 380px;
+  object-fit: cover;
+}
+.photos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.photos img {
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+.video {
+  display: block;
+  width: 460px;
+  max-width: 100%;
+  border-radius: 12px;
+  background: #000;
+}
+.priceTag {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--brand);
+}
+.priceTag svg {
+  flex: none;
+}
+.locked {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: 320px;
+  max-width: 100%;
+  padding: 26px 20px 20px;
+  border-radius: 13px;
+  text-align: center;
+  color: #fff;
+}
+.locked strong {
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+.locked span {
+  font-size: 14px;
+}
+.locked a {
+  margin-top: 10px;
+  padding: 11px 20px;
+  border-radius: 12px;
+  font-weight: 700;
+  color: #14121a;
+  background: #fff;
+}
+
+/* Поле ввода */
+.composer,
+.composerWide {
+  display: grid;
+  gap: 10px;
+}
+.composer {
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+}
+.inputRow {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+.composerWide .inputRow {
+  flex-wrap: wrap;
+}
+.tool,
+.toolOn,
+.send {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+.tool:hover {
+  color: var(--foreground);
+  background: var(--surface-alt);
+}
+.toolOn {
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+}
+.send {
+  color: #fff;
+  background: var(--brand-gradient);
+}
+.send:disabled,
+.sendWide:disabled,
+.tool:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 160px;
+  field-sizing: content;
+  padding: 11px 15px;
+  border: 1px solid var(--line-strong);
+  border-radius: 22px;
+  font: inherit;
+  line-height: 1.35;
+  color: var(--foreground);
+  background: var(--surface);
+  resize: none;
+  outline: none;
+}
+.textarea:focus {
+  border-color: var(--brand);
+}
+.composerWide .textarea {
+  order: -1;
+  flex: 1 0 100%;
+  min-height: 130px;
+  max-height: 420px;
+  border-radius: 14px;
+  resize: vertical;
+}
+.sendWide {
+  margin-left: auto;
+  height: 46px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 700;
+  color: #fff;
+  background: var(--brand-gradient);
+  cursor: pointer;
+}
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.file,
+.fileBad {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 260px;
+  padding: 6px 8px 6px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+}
+.fileBad {
+  border-color: #c0264a;
+}
+.file img,
+.fileBad img,
+.fileKind {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+.fileKind {
+  display: grid;
+  place-items: center;
+  background: var(--surface-alt);
+}
+.fileText {
+  min-width: 0;
+  display: grid;
+  font-size: 13px;
+}
+.fileText b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fileText small {
+  color: var(--muted);
+}
+.file button,
+.fileBad button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+.paidBox {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--brand) 9%, transparent);
+}
+.paidBox label {
+  display: grid;
+  gap: 5px;
+  flex: 0 1 140px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.paidBox .paidTeaser {
+  flex: 1 1 220px;
+}
+.paidBox input,
+.searchInput {
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 400;
+  color: var(--foreground);
+  background: var(--surface);
+}
+.paidBox p {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--muted);
+}
+.error {
+  padding: 4px 18px;
+  font-size: 14px;
+  color: #c0264a;
+}
+.composer .error,
+.composerWide .error {
+  padding: 0;
+}
+.blocked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--line);
+  font-size: 14.5px;
+  color: var(--muted);
+}
+.blocked p {
+  flex: 1 1 260px;
+}
+.blocked a,
+.blocked button {
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 700;
+  color: #fff;
+  background: var(--brand-gradient);
+  cursor: pointer;
+}
+
+/* Выбор подписчика */
+.dialog {
+  margin: auto;
+  width: min(420px, calc(100vw - 32px));
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  color: var(--foreground);
+  background: var(--surface);
+}
+.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+.dialogBody {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+}
+.dialogBody h2 {
+  font-size: 20px;
+}
+.picker {
+  display: grid;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.picker button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px;
+  border: 0;
+  border-radius: 12px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.picker button:hover {
+  background: var(--surface-alt);
+}
+.picker button span:last-child {
+  display: grid;
+}
+.picker small {
+  color: var(--muted);
+}
+
+@media (max-width: 900px) {
+  .frame {
+    grid-template-columns: 280px minmax(0, 1fr);
+  }
+}
+/* Телефон: снизу вкладки высотой 58px, на экране список или переписка. */
+@media (max-width: 791px) {
+  .frame {
+    grid-template-columns: minmax(0, 1fr);
+    height: calc(100dvh - var(--top-h) - 58px);
+  }
+  .list {
+    border-right: 0;
+  }
+  .frame:not(.chatOpen) .pane,
+  .chatOpen .list {
+    display: none;
+  }
+  .back {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    margin-left: -8px;
+  }
+  .chatHead,
+  .messages {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .composer {
+    padding: 8px 10px;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  .error {
+    color: #ff8fa6;
+  }
+}

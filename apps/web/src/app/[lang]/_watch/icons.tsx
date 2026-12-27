@@ -162,6 +162,22 @@ export const UserIcon = (p: P) => (
     <path d="M4 21a8 8 0 0 1 16 0" />
   </Icon>
 );
+export const MessageIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M4 5.5h16a1 1 0 0 1 1 1V17a1 1 0 0 1-1 1H9.5L5 21.5V18H4a1 1 0 0 1-1-1V6.5a1 1 0 0 1 1-1Z" />
+    <path d="M7.5 10h9M7.5 13.5h6" />
+  </Icon>
+);
+export const ClipIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="m20 11.5-8.3 8.3a5 5 0 0 1-7-7l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.7-7.7" />
+  </Icon>
+);
+export const SendIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M4 12 21 4l-6 17-3.5-7.5L4 12ZM11.5 13.5 21 4" />
+  </Icon>
+);
 export const CapIcon = (p: P) => (
   <Icon {...p}>
     <path d="M2 9.5 12 5l10 4.5-10 4.5L2 9.5Z" />

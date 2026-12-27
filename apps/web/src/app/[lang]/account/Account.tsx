@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { clearToken, creatorPath, errorText } from '../../../lib/api';
 import { resetSession } from '../_watch/session';
+import { modeLabels } from '../studio/mode';
 import s from '../_auth/form.module.css';
 import { useMe } from '../_auth/useMe';
 import { Billing } from './Billing';
@@ -46,7 +47,9 @@ export function Account() {
             crevo.uz/@{creatorProfile.handle} →
           </Link>
           <span className={s.hint}>
-            {t('Тарифы и статистика появятся здесь в следующих версиях.')}
+            {creatorProfile.studioMode &&
+              `${t(modeLabels[creatorProfile.studioMode].title)} · `}
+            <Link href="/studio/settings">{t('Настроить кабинет')}</Link>
           </span>
         </div>
       ) : (
@@ -66,7 +69,7 @@ export function Account() {
         </Link>
         {creatorProfile && (
           <Link href="/studio" className={s.secondary}>
-            {t('Публикации')}
+            {t('Кабинет автора')}
           </Link>
         )}
         {!creatorProfile && (

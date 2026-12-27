@@ -61,3 +61,9 @@ export type HomeworkPushData = {
   lessonId: string;
   status: 'accepted' | 'returned';
 };
+/** Пуш о самой подписке: приложение открывает список подписок или страницу автора. */
+export type SubscriptionPushData = {
+  type: 'subscription';
+  open: 'subscriptions' | 'creator';
+  handle: string;
+};

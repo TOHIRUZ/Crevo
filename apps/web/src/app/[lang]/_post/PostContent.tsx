@@ -454,7 +454,7 @@ export function Slideshow({
 
 // ---------- Материалы под описанием ----------
 
-function FileRow({ media }: { media: MediaView }) {
+export function FileRow({ media }: { media: MediaView }) {
   const t = useT();
   const ext = fileExt(media.fileName);
   return (

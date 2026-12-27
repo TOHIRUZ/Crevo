@@ -32,12 +32,10 @@ export class SubscriptionsController {
     @Param('id') tierId: string,
     @Body(new ZodPipe(subscribeSchema)) body: SubscribeInput,
   ) {
-    return this.subs.subscribe(
-      viewer.userId,
-      tierId,
-      body.paymentMethodId,
-      body.promoCode,
-    );
+    return this.subs.subscribe(viewer.userId, tierId, body.paymentMethodId, {
+      promoCode: body.promoCode,
+      winback: body.winback,
+    });
   }
 
   @Get('me/subscriptions')
@@ -64,6 +62,16 @@ export class SubscriptionsController {
   @Post('subscriptions/:id/resume')
   resume(@CurrentViewer() viewer: Viewer, @Param('id') id: string) {
     return this.subs.resume(viewer.userId, id);
+  }
+
+  /** Продление не прошло: оплатить сейчас выбранной картой. Только сайт. */
+  @Post('subscriptions/:id/retry')
+  retry(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id') id: string,
+    @Body(new ZodPipe(changePaymentMethodSchema)) body: SubscribeInput,
+  ) {
+    return this.subs.retryPayment(viewer.userId, id, body.paymentMethodId);
   }
 
   @Post('subscriptions/:id/payment-method')

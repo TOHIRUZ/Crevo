@@ -1,0 +1,57 @@
+/* eslint-disable */
+// Узбекский перевод: напоминания о подписке, повтор оплаты, скидка ушедшим подписчикам.
+// Отдельный файл, чтобы не пересекаться с правками основного словаря i18n-uz.ts.
+// Проверить: носитель языка.
+export const uzRetention: Record<string, string> = {
+  // Пуши
+  "Подписка заканчивается, доступ открыт до {0}.": "Obuna tugayapti, kirish {0} gacha ochiq.",
+  "Пробный период заканчивается {0}, потом подписка станет платной. Если она не нужна, отмените её до этой даты.": "Sinov muddati {0} kuni tugaydi, keyin obuna pullik bo'ladi. Kerak bo'lmasa, shu sanagacha bekor qiling.",
+  "К подписке не привязана карта, {0} она не продлится.": "Obunaga karta ulanmagan, {0} kuni u uzaytirilmaydi.",
+  "Не удалось продлить подписку. Доступ открыт до {0}, мы попробуем ещё раз.": "Obunani uzaytirib bo'lmadi. Kirish {0} gacha ochiq, yana urinib ko'ramiz.",
+  "Подписка так и не продлилась. Доступ закроется {0}.": "Obuna uzaytirilmadi. Kirish {0} kuni yopiladi.",
+  "Подписка закончилась, закрытые публикации больше недоступны.": "Obuna tugadi, yopiq postlar endi ochilmaydi.",
+  "Новых публикаций, пока вас не было: {0}.": "Siz yo'qligingizda chiqqan yangi postlar: {0}.",
+  // Плашка на сайте
+  "{0}: не удалось продлить подписку. Доступ открыт до {1}.": "{0}: obunani uzaytirib bo'lmadi. Kirish {1} gacha ochiq.",
+  "{0}: к подписке не привязана карта, {1} она не продлится.": "{0}: obunaga karta ulanmagan, {1} kuni u uzaytirilmaydi.",
+  "{0}: пробный период заканчивается {1}, потом подписка станет платной.": "{0}: sinov muddati {1} kuni tugaydi, keyin obuna pullik bo'ladi.",
+  "{0}: подписка отменена и закончится {1}. Возобновить можно без оплаты сегодня.": "{0}: obuna bekor qilingan va {1} kuni tugaydi. Uni bugun to'lovsiz qayta yoqish mumkin.",
+  "{0}: вернитесь со скидкой {1}%. Предложение до {2}.": "{0}: {1}% chegirma bilan qayting. Taklif {2} gacha amal qiladi.",
+  "Оплатить": "To'lash",
+  "Выбрать карту": "Kartani tanlash",
+  "Управлять": "Boshqarish",
+  "Возобновить": "Qayta yoqish",
+  "Подписаться снова": "Qayta obuna bo'lish",
+  "Скрыть": "Yashirish",
+  // Оплата подписки
+  "Оплата подписки": "Obuna to'lovi",
+  "Карта для подписки": "Obuna uchun karta",
+  "Подписка не найдена.": "Obuna topilmadi.",
+  "Подписка продлена": "Obuna uzaytirildi",
+  "Подписка закончилась": "Obuna tugadi",
+  "Карта изменена": "Karta almashtirildi",
+  "Мои подписки": "Mening obunalarim",
+  "Оплачено {0}. Следующее списание {1}.": "To'landi: {0}. Keyingi to'lov {1} kuni.",
+  "Следующие списания пойдут с выбранной карты.": "Keyingi to'lovlar tanlangan kartadan yechiladi.",
+  "Продление не прошло. Доступ открыт до {0}: оплатите этой или другой картой.": "Obuna uzaytirilmadi. Kirish {0} gacha ochiq: shu yoki boshqa karta bilan to'lang.",
+  "к оплате": "to'lanadi",
+  "следующее списание": "keyingi to'lov",
+  "С этой карты будем списывать и дальше, раз в месяц. Подписку можно отменить в кабинете в любой момент.": "Keyingi to'lovlar ham oyiga bir marta shu kartadan yechiladi. Obunani kabinetda istalgan vaqtda bekor qilish mumkin.",
+  "Сохраняем…": "Saqlanmoqda…",
+  "Сохранить карту": "Kartani saqlash",
+  "Сменить карту": "Kartani almashtirish",
+  "Вернуться со скидкой {0}%": "{0}% chegirma bilan qaytish",
+  "С возвращением! Скидка {0}% на {1} мес., {2} вместо {3}": "Qaytganingiz bilan! {1} oyga {0}% chegirma, {3} o'rniga {2}",
+  "С возвращением! Скидка {0}% на первый месяц, {1} вместо {2}": "Qaytganingiz bilan! Birinchi oyga {0}% chegirma, {2} o'rniga {1}",
+  "Скидка на возвращение больше не действует. Обновите страницу, чтобы увидеть текущую цену.": "Qaytish chegirmasi endi amal qilmaydi. Joriy narxni ko'rish uchun sahifani yangilang.",
+  "Подписка уже оплачена или закончилась. Обновите страницу.": "Obuna allaqachon to'langan yoki tugagan. Sahifani yangilang.",
+  // Кабинет автора
+  "Скидка ушедшим подписчикам": "Ketgan obunachilarga chegirma",
+  "Через {0} дня после окончания подписки человек увидит на сайте предложение вернуться со скидкой. Оно действует {1} дней и доступно каждому один раз. Скидка вычитается из вашего дохода.": "Obuna tugaganidan {0} kun o'tib, odam saytda chegirma bilan qaytish taklifini ko'radi. Taklif {1} kun amal qiladi va har kimga bir marta beriladi. Chegirma sizning daromadingizdan ayriladi.",
+  "Скидка ушедшим включена.": "Ketganlarga chegirma yoqildi.",
+  "Скидка ушедшим выключена.": "Ketganlarga chegirma o'chirildi.",
+  "Включена. Сейчас доступна ушедшим: {0}. Вернулись со скидкой: {1}.": "Yoqilgan. Hozir taklif ochiq bo'lgan ketganlar: {0}. Chegirma bilan qaytganlar: {1}.",
+  "Выключена. Ушедших, кому её можно предложить сейчас: {0}.": "O'chirilgan. Hozir taklif qilish mumkin bo'lgan ketganlar: {0}.",
+  "Выключить": "O'chirish",
+  "Включить": "Yoqish",
+};

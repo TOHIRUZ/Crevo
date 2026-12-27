@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { REPORT_REASON_LABELS, type ReportAction, type ReportReason } from '@crevo/shared';
+import { type MediaView, REPORT_REASON_LABELS, type ReportAction, type ReportReason } from '@crevo/shared';
 import { api } from '../../../../lib/api';
 import { useT } from '../../../../lib/i18n';
 import { Chips, Head, ListTable, Tag, dateTime } from '../_ui/Parts';
@@ -20,11 +20,13 @@ type Row = {
   resolvedBy: string | null;
   reporter: { id: string; displayName: string; email: string };
   target: {
-    type: 'post' | 'comment' | 'creator' | 'deleted';
+    type: 'post' | 'comment' | 'creator' | 'message' | 'deleted';
     id: string | null;
     postId: string | null;
     text: string;
     hidden?: boolean;
+    /** Файлы личного сообщения: другой страницы, где их увидеть, у админа нет. */
+    media?: MediaView[];
     userId: string | null;
     userName: string | null;
   };
@@ -34,6 +36,7 @@ const TARGET: Record<string, string> = {
   post: 'Пост',
   comment: 'Комментарий',
   creator: 'Автор',
+  message: 'Сообщение',
   deleted: 'Удалено',
 };
 
@@ -41,6 +44,7 @@ const ACTIONS: Record<string, string> = {
   dismiss: 'Нарушения нет',
   hide_post: 'Пост скрыт',
   delete_comment: 'Комментарий удалён',
+  delete_message: 'Сообщение удалено',
   block_user: 'Пользователь заблокирован',
 };
 
@@ -54,6 +58,7 @@ export function Reports() {
       dismiss: t('Закрыть жалобу без мер?'),
       hide_post: t('Скрыть пост?'),
       delete_comment: t('Удалить комментарий навсегда?'),
+      delete_message: t('Удалить сообщение у всех получателей? Оно исчезнет, даже если его купили.'),
       block_user: t('Заблокировать {0}? Вход будет закрыт, посты автора скрыты, продления подписок остановлены.', r.target.userName ?? ''),
     };
     if (!window.confirm(confirmText[action])) return;
@@ -105,6 +110,11 @@ export function Reports() {
                   {r.target.hidden && ` · ${t('уже скрыт')}`}
                 </span>
               )}
+              {r.target.media?.map((m, i) => (
+                <a key={m.id} className={a.sub} href={m.url ?? m.streamUrl ?? undefined} target="_blank" rel="noreferrer">
+                  {t('Файл {0}', i + 1)} {m.fileName}
+                </a>
+              ))}
             </td>
             <td>
               <b>{t(REPORT_REASON_LABELS[r.reason])}</b>
@@ -129,6 +139,11 @@ export function Reports() {
                   {r.target.type === 'comment' && (
                     <button type="button" className={a.btnDanger} onClick={() => resolve(r, 'delete_comment')}>
                       {t('Удалить комментарий')}
+                    </button>
+                  )}
+                  {r.target.type === 'message' && !r.target.hidden && (
+                    <button type="button" className={a.btnDanger} onClick={() => resolve(r, 'delete_message')}>
+                      {t('Удалить сообщение')}
                     </button>
                   )}
                   {r.target.userId && (

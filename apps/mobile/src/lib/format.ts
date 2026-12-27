@@ -1,5 +1,9 @@
 import { t, fmtDate } from './i18n';
-import type { PostView } from '@crevo/shared';
+import {
+  accessUntil,
+  type PostView,
+  type SubscriptionStatus,
+} from '@crevo/shared';
 
 export function dateText(iso: string) {
   const d = new Date(iso);
@@ -34,11 +38,12 @@ export function audienceText(post: PostView) {
   return t('Для подписчиков');
 }
 
-/** Подписка даёт доступ: не истекла и период не закончился. */
-export function isEntitled(sub: { status: string; currentPeriodEnd: string }) {
-  return (
-    sub.status !== 'expired' && new Date(sub.currentPeriodEnd) > new Date()
-  );
+/** Подписка даёт доступ сейчас, в том числе в льготный период после неудачного продления. */
+export function isEntitled(sub: {
+  status: SubscriptionStatus;
+  currentPeriodEnd: string;
+}) {
+  return (accessUntil(sub) ?? 0) > new Date();
 }
 
 export function subscriptionStatusText(sub: {

@@ -1,5 +1,5 @@
 import { t } from '../../lib/i18n';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,7 +12,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import type { CourseSummary, PostView } from '@crevo/shared';
+import type { ConversationView, CourseSummary, PostView } from '@crevo/shared';
 import { CourseCard } from '../../components/CourseCard';
 import { Avatar } from '../../components/Avatar';
 import { LiveShelf } from '../../components/LiveCard';
@@ -186,6 +186,27 @@ export default function CreatorScreen() {
                         }).catch(setError);
                       }}
                     />
+                    {creator.acceptMessages && (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('Написать автору')}
+                        hitSlop={8}
+                        onPress={() => {
+                          api<ConversationView>('/conversations', {
+                            body: { creatorId: creator.id },
+                          })
+                            .then((conv) => router.push(`/chat/${conv.id}`))
+                            .catch(setError);
+                        }}
+                        style={[styles.bell, { borderColor: c.brand }]}
+                      >
+                        <Ionicons
+                          name="chatbubble-ellipses-outline"
+                          size={20}
+                          color={c.brand}
+                        />
+                      </Pressable>
+                    )}
                   </View>
                 ) : null}
               </View>
@@ -311,6 +332,7 @@ const styles = StyleSheet.create({
   name: { fontSize: 22, fontWeight: '700', marginTop: 6 },
   bio: { fontSize: 15, lineHeight: 21, textAlign: 'center', marginTop: 6 },
   pill: {
+    flexShrink: 1,
     borderWidth: 1,
     borderRadius: 12,
     paddingHorizontal: 12,

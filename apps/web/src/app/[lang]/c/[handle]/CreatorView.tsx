@@ -15,6 +15,7 @@ import {
 import f from '../../_auth/form.module.css';
 import { Avatar } from '../../_site/Avatar';
 import { plural, postKind, type WatchItem } from '../../_watch/format';
+import { MessageButton } from '../../messages/MessageButton';
 import { LiveRow, useLiveLists } from '../../_live/LiveCards';
 import { LoadMore, SkeletonGrid } from '../../_watch/Lists';
 import { useSignedIn } from '../../_watch/session';
@@ -219,6 +220,9 @@ export function CreatorView({
                 </button>
               )
             )}
+            {!isOwner && subscribed && creator.acceptMessages && (
+              <MessageButton creatorId={creator.id} className={s.btnGhost} />
+            )}
             {!isOwner && (
               <Link href={`/donate/${creator.handle}`} className={s.btnGhost}>
                 {t('♥ Поддержать')}
@@ -280,7 +284,9 @@ export function CreatorView({
             </p>
           )}
         </section>
-      ) : shown.length === 0 ? (
+      ) : shown.length === 0 &&
+        tab === 'all' &&
+        courses.length > 0 ? null : shown.length === 0 ? (
         <div className={s.empty}>
           {tab === 'all'
             ? t('Здесь пока нет публикаций.')
@@ -327,8 +333,8 @@ function TierCard({ tier, mine, isOwner }: TierProps) {
       ) : mine.status === 'past_due' ? (
         <>
           <span className={s.tierState}>{t('Не удалось списать оплату')}</span>
-          <Link href="/account" className={s.tierBtnGhost}>
-            {t('Проверить карту')}
+          <Link href={`/renew/${mine.id}`} className={s.tierBtnGhost}>
+            {t('Оплатить')}
           </Link>
         </>
       ) : (

@@ -16,6 +16,7 @@ import { useMe } from '../../_auth/useMe';
 import { parseSum } from '../earnings/status';
 import s from '../studio.module.css';
 import x from './tiers.module.css';
+import { Winback } from './Winback';
 
 const TRIAL_OPTIONS = [0, 3, 7, 14, 30];
 
@@ -189,6 +190,8 @@ export function Tiers() {
         )}
         <NewPromo tiers={tiers ?? []} run={run} />
       </section>
+
+      <Winback />
     </>
   );
 }

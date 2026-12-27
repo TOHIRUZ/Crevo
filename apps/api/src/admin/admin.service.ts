@@ -5,6 +5,8 @@ import type { ReportAction } from '@crevo/shared';
 import { ApiError, badRequest, conflict, notFound } from '../common/errors.js';
 import type { Viewer } from '../domain/access.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { MediaService } from '../media/media.service.js';
+import { MessagesService } from '../messages/messages.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 /** Пометка постов, скрытых из-за блокировки автора: при разблокировке их возвращаем. */
@@ -28,7 +30,11 @@ const has = (q: string) => ({ contains: q, mode: 'insensitive' as const });
 
 @Injectable()
 export class AdminService {
-  constructor(@Inject(PrismaService) private readonly db: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly db: PrismaService,
+    @Inject(MediaService) private readonly media: MediaService,
+    @Inject(MessagesService) private readonly messages: MessagesService,
+  ) {}
 
   private log(
     tx: Tx,
@@ -525,10 +531,38 @@ export class AdminService {
             },
           },
           creator: { select: { id: true, handle: true, displayName: true, userId: true } },
+          message: {
+            select: {
+              id: true,
+              deletedAt: true,
+              content: {
+                select: {
+                  text: true,
+                  teaser: true,
+                  media: { orderBy: { position: 'asc' } },
+                  sender: { select: { id: true, displayName: true } },
+                },
+              },
+            },
+          },
         },
       }),
       this.db.report.count({ where }),
     ]);
+    // Файлы личного сообщения показываем только здесь, по жалобе получателя.
+    const messageMedia = new Map(
+      await Promise.all(
+        rows.map(
+          async (r) =>
+            [
+              r.id,
+              await Promise.all(
+                (r.message?.content.media ?? []).map((m) => this.media.view(m)),
+              ),
+            ] as const,
+        ),
+      ),
+    );
     return paged(
       rows.map((r) => ({
         id: r.id,
@@ -569,6 +603,17 @@ export class AdminService {
                   userId: r.creator.userId,
                   userName: `@${r.creator.handle}`,
                 }
+              : r.message
+                ? {
+                    type: 'message' as const,
+                    id: r.message.id,
+                    postId: null,
+                    text: r.snapshot || r.message.content.text || r.message.content.teaser,
+                    hidden: Boolean(r.message.deletedAt),
+                    userId: r.message.content.sender.id,
+                    userName: r.message.content.sender.displayName,
+                    media: messageMedia.get(r.id) ?? [],
+                  }
               : { type: 'deleted' as const, id: null, postId: null, text: r.snapshot, userId: null, userName: null },
       })),
       total,
@@ -587,6 +632,7 @@ export class AdminService {
         post: { select: { id: true, creator: { select: { userId: true } } } },
         comment: { select: { id: true, authorId: true } },
         creator: { select: { userId: true } },
+        message: { select: { id: true, content: { select: { senderId: true } } } },
       },
     });
     if (!r) throw notFound('Жалоба');
@@ -600,10 +646,12 @@ export class AdminService {
           ? { postId: r.postId }
           : r.creatorId
             ? { creatorId: r.creatorId }
-            : { id: r.id }),
+            : r.messageId
+              ? { messageId: r.messageId }
+              : { id: r.id }),
     };
     const offender =
-      r.comment?.authorId ?? r.post?.creator.userId ?? r.creator?.userId ?? null;
+      r.comment?.authorId ?? r.post?.creator.userId ?? r.creator?.userId ?? r.message?.content.senderId ?? null;
 
     switch (action) {
       case 'hide_post':
@@ -620,6 +668,10 @@ export class AdminService {
         break;
       case 'delete_comment':
         if (!r.comment) throw badRequest('wrong_action');
+        break;
+      case 'delete_message':
+        if (!r.message) throw badRequest('wrong_action');
+        await this.messages.removeByAdmin(r.message.id);
         break;
       case 'dismiss':
         break;

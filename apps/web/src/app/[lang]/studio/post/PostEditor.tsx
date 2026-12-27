@@ -63,7 +63,7 @@ export type Item = {
 };
 
 /** Длина аудио: её знает браузер, сервер файл не разбирает. */
-function audioDuration(file: File) {
+export function audioDuration(file: File) {
   return new Promise<number | undefined>((resolve) => {
     const url = URL.createObjectURL(file);
     const a = new Audio();
@@ -118,7 +118,7 @@ export function PostEditor() {
   const [round, setRound] = useState(0);
   const done = () => {
     setRound((r) => r + 1);
-    router.push('/studio');
+    router.push('/studio/posts');
   };
   return (
     <Editor key={`${postId ?? 'new'}:${round}`} postId={postId} onDone={done} />
@@ -531,7 +531,7 @@ function Editor({
         <h1 className={f.title}>
           {postId ? t('Изменить пост') : t('Новый пост')}
         </h1>
-        <Link href="/studio" className={f.muted}>
+        <Link href="/studio/posts" className={f.muted}>
           {t('← К публикациям')}
         </Link>
       </div>

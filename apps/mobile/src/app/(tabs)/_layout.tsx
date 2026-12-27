@@ -4,6 +4,7 @@ import { router, Tabs } from 'expo-router';
 import { Pressable, Text, View, type ColorValue } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../lib/auth';
+import { useUnreadMessages } from '../../lib/messages';
 import { useColors } from '../../lib/theme';
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -48,6 +49,7 @@ function OfflineBanner() {
 
 export default function TabsLayout() {
   const c = useColors();
+  const unread = useUnreadMessages();
   return (
     <View style={{ flex: 1 }}>
       <OfflineBanner />
@@ -82,6 +84,16 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="feed"
           options={{ title: t('Подписки'), tabBarIcon: icon('albums-outline') }}
+        />
+        <Tabs.Screen
+          name="messages"
+          options={{
+            title: t('Сообщения'),
+            tabBarIcon: icon('chatbubble-ellipses-outline'),
+            tabBarBadge:
+              unread > 0 ? (unread > 50 ? '50+' : unread) : undefined,
+            tabBarBadgeStyle: { backgroundColor: c.brand2, color: '#fff' },
+          }}
         />
         <Tabs.Screen
           name="library"

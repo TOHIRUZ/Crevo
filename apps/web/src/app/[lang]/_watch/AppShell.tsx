@@ -324,7 +324,10 @@ function Shell({ children }: { children: ReactNode }) {
           </aside>
         </div>
         <main className={s.main}>
-          <SubscriptionNoticeBar />
+          {/* Переписка занимает ровно высоту экрана: плашка сдвинула бы поле ввода за край. */}
+          {!/^(\/uz)?\/messages(\/|$)/.test(pathname) && (
+            <SubscriptionNoticeBar />
+          )}
           {children}
         </main>
       </div>

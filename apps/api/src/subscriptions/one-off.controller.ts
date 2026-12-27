@@ -9,9 +9,11 @@ import {
 import {
   type DonateInput,
   type PurchaseCourseInput,
+  type PurchaseMessageInput,
   type PurchasePostInput,
   donateSchema,
   purchaseCourseSchema,
+  purchaseMessageSchema,
   purchasePostSchema,
 } from '@crevo/shared';
 import { AuthGuard } from '../auth/auth.guard.js';
@@ -21,7 +23,7 @@ import type { Viewer } from '../domain/access.js';
 import { SubscriptionsService } from './subscriptions.service.js';
 
 /**
- * Разовые платежи на сайте: донат автору, покупка отдельного поста и онлайн-курса.
+ * Разовые платежи на сайте: донат автору, покупка отдельного поста, онлайн-курса и платного сообщения.
  * Ответ как у оформления подписки: { payment, subscription: null }; pending клиент опрашивает GET /payments/:id.
  * В приложении этих кнопок нет: Apple и Google требуют свой биллинг для цифровых покупок.
  */
@@ -57,5 +59,14 @@ export class OneOffController {
     @Body(new ZodPipe(purchaseCourseSchema)) body: PurchaseCourseInput,
   ) {
     return this.subs.purchaseCourse(viewer, courseId, body.paymentMethodId);
+  }
+
+  @Post('messages/:id/purchase')
+  purchaseMessage(
+    @CurrentViewer() viewer: Viewer,
+    @Param('id') messageId: string,
+    @Body(new ZodPipe(purchaseMessageSchema)) body: PurchaseMessageInput,
+  ) {
+    return this.subs.purchaseMessage(viewer, messageId, body.paymentMethodId);
   }
 }

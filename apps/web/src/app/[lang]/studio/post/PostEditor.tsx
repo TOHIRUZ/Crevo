@@ -63,7 +63,7 @@ export type Item = {
 };
 
 /** Длина аудио: её знает браузер, сервер файл не разбирает. */
-function audioDuration(file: File) {
+export function audioDuration(file: File) {
   return new Promise<number | undefined>((resolve) => {
     const url = URL.createObjectURL(file);
     const a = new Audio();

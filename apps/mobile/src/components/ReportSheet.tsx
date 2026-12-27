@@ -21,7 +21,8 @@ import { useColors } from '../lib/theme';
 export type ReportTarget =
   | { postId: string }
   | { commentId: string }
-  | { creatorId: string };
+  | { creatorId: string }
+  | { messageId: string };
 
 /**
  * Окно «Пожаловаться» снизу экрана: причина и пояснение. Жалобы разбирает админ на сайте.
@@ -89,7 +90,9 @@ export function ReportSheet({
           <>
             <Text style={[styles.title, { color: c.text }]}>{t('Пожаловаться')}</Text>
             <Text style={{ color: c.muted, fontSize: 14 }}>
-              {t('Что не так? Жалоба анонимна: автор не узнает, кто её отправил.')}
+              {target && 'messageId' in target
+                ? t('Модератор увидит это сообщение. Остальная переписка останется личной.')
+                : t('Что не так? Жалоба анонимна: автор не узнает, кто её отправил.')}
             </Text>
             {REPORT_REASONS.map((r) => (
               <Pressable

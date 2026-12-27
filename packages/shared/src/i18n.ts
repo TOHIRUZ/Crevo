@@ -1,9 +1,10 @@
 import { uz as uzBase } from './i18n-uz.js';
 import { uzPostContent } from './i18n-uz-post-content.js';
+import { uzMessages } from './i18n-uz-messages.js';
 import { uzRetention } from './i18n-uz-retention.js';
 
 // Основной словарь важнее: в нём уже проверенные переводы.
-const uz = { ...uzRetention, ...uzPostContent, ...uzBase };
+const uz = { ...uzMessages, ...uzRetention, ...uzPostContent, ...uzBase };
 
 /**
  * Языки интерфейса. Тексты в коде пишутся по-русски и служат ключами словаря:

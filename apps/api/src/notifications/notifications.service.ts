@@ -15,6 +15,7 @@ import {
   type LivePushData,
   type ReplyPushData,
   type HomeworkPushData,
+  type MessagePushData,
 } from '@crevo/shared';
 import { notFound } from '../common/errors.js';
 import {
@@ -354,6 +355,87 @@ export class NotificationsService
         sound: 'default' as const,
         channelId: 'new-posts',
       })),
+    );
+  }
+
+  /** Пуш о личном сообщении или рассылке (contentId). Отправитель ответа не ждёт. */
+  messageSoon(contentId: string) {
+    void this.sendMessage(contentId).catch((err: unknown) =>
+      this.log.error(`Пуш о сообщении ${contentId}: ${String(err)}`),
+    );
+  }
+
+  /**
+   * Всем получателям сообщения, кроме отключивших пуши в переписке или совсем. Рассылка
+   * учитывает ещё и колокольчик у подписки. Текст платного сообщения в пуш не попадает.
+   */
+  async sendMessage(contentId: string) {
+    const content = await this.db.messageContent.findUnique({
+      where: { id: contentId },
+      include: {
+        creator: true,
+        sender: { select: { displayName: true } },
+        messages: {
+          where: { deletedAt: null },
+          select: {
+            conversation: {
+              include: { creator: { select: { userId: true } } },
+            },
+          },
+        },
+      },
+    });
+    if (!content) return 0;
+    const fromCreator = Boolean(content.creatorId);
+    const conversationByUser = new Map<string, string>();
+    for (const { conversation: c } of content.messages) {
+      if (fromCreator ? c.userMuted : c.creatorMuted) continue;
+      conversationByUser.set(fromCreator ? c.userId : c.creator.userId, c.id);
+    }
+    const quiet = content.isBroadcast
+      ? await this.db.subscription.findMany({
+          where: { creatorId: content.creatorId!, notify: false },
+          select: { subscriberId: true },
+        })
+      : [];
+    for (const s of quiet) conversationByUser.delete(s.subscriberId);
+    if (conversationByUser.size === 0) return 0;
+
+    const devices = await this.db.pushDevice.findMany({
+      where: {
+        user: {
+          notifyPush: true,
+          deletedAt: null,
+          blockedAt: null,
+          // Получателей рассылки могут быть тысячи: отбираем по переписке, не списком id.
+          ...(content.isBroadcast
+            ? { conversations: { some: { creatorId: content.creatorId! } } }
+            : { id: { in: [...conversationByUser.keys()] } }),
+        },
+      },
+      select: { token: true, lang: true, userId: true },
+    });
+    const title = content.creator?.displayName ?? content.sender.displayName;
+    return this.sendAll(
+      devices.flatMap((d) => {
+        const conversationId = conversationByUser.get(d.userId);
+        if (!conversationId) return [];
+        const lang = asLang(d.lang);
+        const data: MessagePushData = { type: 'message', conversationId };
+        const text = content.priceTiyin
+          ? content.teaser || translate(lang, 'Закрытое сообщение')
+          : content.text || translate(lang, 'Прислал(а) файл');
+        return [
+          {
+            to: d.token,
+            title: cut(title),
+            body: cut(text),
+            data,
+            sound: 'default' as const,
+            channelId: 'new-posts',
+          },
+        ];
+      }),
     );
   }
 

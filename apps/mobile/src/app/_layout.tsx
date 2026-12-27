@@ -58,6 +58,7 @@ function Routes() {
           <Stack.Screen name="course/[id]" options={{ title: '' }} />
           <Stack.Screen name="lesson/[id]" options={{ title: '' }} />
           <Stack.Screen name="live/[id]" options={{ title: '' }} />
+          <Stack.Screen name="chat/[id]" options={{ title: '' }} />
           <Stack.Screen name="search" options={{ title: t('Поиск') }} />
           <Stack.Screen name="library/[list]" options={{ title: '' }} />
           <Stack.Screen name="downloads" options={{ title: t('Скачанные') }} />

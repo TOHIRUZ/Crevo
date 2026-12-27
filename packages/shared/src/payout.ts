@@ -124,6 +124,7 @@ export interface EarningsView {
       | 'donation'
       | 'post_purchase'
       | 'course_purchase'
+      | 'message_purchase'
       | null;
   }[];
   rules: {

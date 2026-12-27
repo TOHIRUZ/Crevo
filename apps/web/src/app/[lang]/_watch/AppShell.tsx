@@ -22,6 +22,7 @@ import {
   HomeIcon,
   LiveIcon,
   MenuIcon,
+  MessageIcon,
   PlusIcon,
   ResumeIcon,
   SparkIcon,
@@ -33,6 +34,7 @@ import {
 } from './icons';
 import { useSession } from './session';
 import { SubscriptionNoticeBar } from './SubscriptionNotice';
+import { useUnreadMessages } from './unread';
 import s from './shell.module.css';
 
 const MAIN = [
@@ -78,6 +80,7 @@ function Shell({ children }: { children: ReactNode }) {
   const t = useT();
   const pathname = usePathname();
   const { signedIn, session } = useSession();
+  const unread = useUnreadMessages(signedIn === true);
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -123,6 +126,13 @@ function Shell({ children }: { children: ReactNode }) {
       ))}
       <div className={s.sep} />
       <div className={s.navHeading}>{t('Вы')}</div>
+      <NavItem
+        href="/messages"
+        label={t('Сообщения')}
+        icon={MessageIcon}
+        active={isActive('/messages')}
+        count={unread}
+      />
       {LIBRARY.map((item) => (
         <NavItem key={item.href} {...item} active={isActive(item.href)} />
       ))}
@@ -226,6 +236,25 @@ function Shell({ children }: { children: ReactNode }) {
           >
             <SearchIcon />
           </button>
+          {signedIn === true && (
+            <Link
+              href="/messages"
+              className={`${s.iconBtn} ${s.messagesBtn}`}
+              aria-label={
+                unread
+                  ? t('Сообщения, непрочитанных: {0}', unread)
+                  : t('Сообщения')
+              }
+              title={t('Сообщения')}
+            >
+              <MessageIcon size={22} />
+              {unread > 0 && (
+                <span className={s.messagesBadge}>
+                  {unread > 50 ? '50+' : unread}
+                </span>
+              )}
+            </Link>
+          )}
           {isCreator && (
             <Link
               href="/studio/post"

@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type {
   CreateTierInput,
   CreatorProfileInput,
+  StudioSummary,
   UpdateCreatorProfileInput,
   UpdateTierInput,
 } from '@crevo/shared';
@@ -43,6 +44,48 @@ export class CreatorsService {
     });
   }
 
+  /** Счётчики для кабинета: первые шаги автора и материалы в скрытых разделах. */
+  async studioSummary(viewer: Viewer): Promise<StudioSummary> {
+    const creatorId = requireCreator(viewer);
+    const [
+      profile,
+      tiers,
+      posts,
+      publishedPosts,
+      lives,
+      courses,
+      publishedCourses,
+      lessons,
+      homeworkToReview,
+    ] = await Promise.all([
+      this.db.creatorProfile.findUniqueOrThrow({
+        where: { id: creatorId },
+        select: { studioMode: true },
+      }),
+      this.db.tier.count({ where: { creatorId, isArchived: false } }),
+      this.db.post.count({ where: { creatorId } }),
+      this.db.post.count({ where: { creatorId, draft: false } }),
+      this.db.liveStream.count({ where: { creatorId } }),
+      this.db.course.count({ where: { creatorId } }),
+      this.db.course.count({ where: { creatorId, draft: false } }),
+      this.db.courseLesson.count({ where: { course: { creatorId } } }),
+      this.db.homeworkSubmission.count({
+        where: { course: { creatorId }, status: 'submitted' },
+      }),
+    ]);
+    return {
+      studioMode: profile.studioMode,
+      tiers,
+      posts,
+      publishedPosts,
+      lives,
+      courses,
+      publishedCourses,
+      lessons,
+      homeworkToReview,
+    };
+  }
+
   async publicProfile(handle: string, viewer: Viewer | null = null) {
     const profile = await this.db.creatorProfile.findUnique({
       where: { handle: handle.toLowerCase() },
@@ -60,7 +103,12 @@ export class CreatorsService {
         currentPeriodEnd: { gt: new Date() },
       },
     });
-    const { userId: _userId, user: _user, ...rest } = profile;
+    const {
+      userId: _userId,
+      user: _user,
+      studioMode: _studioMode,
+      ...rest
+    } = profile;
     return {
       ...rest,
       subscriberCount,

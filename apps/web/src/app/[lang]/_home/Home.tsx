@@ -11,6 +11,8 @@ import { LangSwitch } from '../_site/LangSwitch';
 import { compactNumber, plural, type WatchItem } from '../_watch/format';
 import {
   ChevronIcon,
+  MailIcon,
+  PhoneIcon,
   ResumeIcon,
   SearchIcon,
   SparkIcon,
@@ -19,6 +21,7 @@ import { useSession } from '../_watch/session';
 import { VideoCard } from '../_watch/VideoCard';
 import c from '../_watch/cards.module.css';
 import {
+  contacts,
   creatorBenefits,
   faq,
   nav,
@@ -340,6 +343,35 @@ export function Home({ creators, posts }: Props) {
           </div>
         </section>
 
+        <section id="contacts" className={`${s.section} ${s.sectionAlt}`}>
+          <div className={`${s.container} ${s.narrow}`}>
+            <h2 className={s.sectionTitle}>{t('Связаться с нами')}</h2>
+            <p className={s.sectionLead}>
+              {t('Есть вопрос или предложение? Позвоните или напишите нам')}
+            </p>
+            <div className={s.contacts}>
+              <a href={`tel:${contacts.phone}`} className={s.contact}>
+                <span className={s.contactIcon}>
+                  <PhoneIcon size={24} />
+                </span>
+                <span>
+                  <small>{t('Телефон')}</small>
+                  <strong>{contacts.phoneText}</strong>
+                </span>
+              </a>
+              <a href={`mailto:${contacts.email}`} className={s.contact}>
+                <span className={s.contactIcon}>
+                  <MailIcon size={24} />
+                </span>
+                <span>
+                  <small>{t('Почта')}</small>
+                  <strong>{contacts.email}</strong>
+                </span>
+              </a>
+            </div>
+          </div>
+        </section>
+
         <section className={s.cta}>
           <div className={`${s.container} ${s.ctaInner}`}>
             <h2>{t('Ваш контент стоит того, чтобы за него платили')}</h2>
@@ -386,6 +418,7 @@ export function Home({ creators, posts }: Props) {
             <div>
               <h4>{t('Поддержка')}</h4>
               <a href="#faq">{t('Вопросы и ответы')}</a>
+              <a href="#contacts">{t('Связаться с нами')}</a>
               <a href="#">Telegram</a>
               <a href="#">Instagram</a>
             </div>

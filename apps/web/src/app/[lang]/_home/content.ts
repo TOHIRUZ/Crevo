@@ -8,7 +8,15 @@ export const nav = [
   { href: '#new', label: 'Новое' },
   { href: '#creators', label: 'Авторам' },
   { href: '#faq', label: 'Вопросы' },
+  { href: '#contacts', label: 'Контакты' },
 ];
+
+/** Контакты поддержки на главной. phone — для ссылки tel:, phoneText — как показываем. */
+export const contacts = {
+  phone: '+998998142576',
+  phoneText: '+998 99 814 25 76',
+  email: 'support@crevo.uz',
+};
 
 /**
  * ПРЕДПОЛОЖЕНИЕ: темы для быстрого поиска на главной. Категорий у авторов пока нет,

@@ -96,6 +96,7 @@
 @media (max-width: 900px) {
   .page {
     grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
   }
   .side {
     position: sticky;

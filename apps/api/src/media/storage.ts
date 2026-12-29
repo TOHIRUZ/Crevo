@@ -3,7 +3,7 @@
 // без настроек S3 файлы лежат на диске API, а подписанные ссылки ведут на сам API.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, rm, stat } from 'node:fs/promises';
+import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -28,6 +28,8 @@ export interface ObjectStorage {
   presignPut(key: string, contentType: string): Promise<PresignedPut>;
   /** downloadAs: отдать файл на скачивание под этим именем (Content-Disposition: attachment). */
   presignGet(key: string, ttlSec: number, downloadAs?: string): Promise<string>;
+  /** Сохранить файл, который получил сам сервер (вложения писем). */
+  put(key: string, body: Buffer, contentType: string): Promise<void>;
   /** Размер загруженного объекта или null, если его нет. */
   size(key: string): Promise<number | null>;
   delete(key: string): Promise<void>;
@@ -122,6 +124,17 @@ export class S3Storage implements ObjectStorage {
           : {}),
       }),
       { expiresIn: ttlSec },
+    );
+  }
+
+  async put(key: string, body: Buffer, contentType: string): Promise<void> {
+    await this.s3.send(
+      new PutObjectCommand({
+        Bucket: this.bucket,
+        Key: key,
+        Body: body,
+        ContentType: contentType,
+      }),
     );
   }
 
@@ -227,6 +240,11 @@ export class LocalStorage implements ObjectStorage {
       await rm(path, { force: true });
       throw err;
     }
+  }
+
+  async put(key: string, body: Buffer): Promise<void> {
+    await mkdir(this.dir, { recursive: true });
+    await writeFile(this.pathFor(key), body);
   }
 
   read(key: string) {

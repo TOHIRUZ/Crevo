@@ -9,6 +9,7 @@ import { PrismaExceptionFilter } from './common/prisma-exception.filter.js';
 import { CoursesModule } from './courses/courses.module.js';
 import { CreatorsModule } from './creators/creators.module.js';
 import { HealthModule } from './health/health.module.js';
+import { MailModule } from './mail/mail.module.js';
 import { MediaModule } from './media/media.module.js';
 import { MessagesModule } from './messages/messages.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
@@ -44,6 +45,7 @@ import { SubscriptionsModule } from './subscriptions/subscriptions.module.js';
     AnalyticsModule,
     SeoModule,
     AdminModule,
+    MailModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: PrismaExceptionFilter }],
 })

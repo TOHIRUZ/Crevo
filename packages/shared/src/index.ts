@@ -15,3 +15,4 @@ export * from './poll.js';
 export * from './live.js';
 export * from './embed.js';
 export * from './message.js';
+export * from './mail.js';

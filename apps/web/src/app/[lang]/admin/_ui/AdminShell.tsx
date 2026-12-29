@@ -3,12 +3,18 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { type ReactNode, useEffect, useState } from 'react';
+import type { MailState } from '@crevo/shared';
 import { api, errorText } from '../../../../lib/api';
 import { useT } from '../../../../lib/i18n';
 import { useMe } from '../../_auth/useMe';
 import a from './admin.module.css';
 
-type NavItem = { href: string; label: string; badge?: 'reports' | 'payouts' };
+type NavItem = { href: string; label: string; badge?: keyof Counts };
+
+type Counts = { mail: number; reports: number; payouts: number };
+
+/** Событие окна: счётчики в меню изменились (например, прочитали письмо). */
+export const ADMIN_COUNTS_EVENT = 'crevo:admin-counts';
 
 const NAV: { group: string; items: NavItem[] }[] = [
   {
@@ -21,6 +27,10 @@ const NAV: { group: string; items: NavItem[] }[] = [
       { href: '/admin/users', label: 'Пользователи' },
       { href: '/admin/creators', label: 'Авторы' },
     ],
+  },
+  {
+    group: 'Поддержка',
+    items: [{ href: '/admin/mail', label: 'Почта', badge: 'mail' }],
   },
   {
     group: 'Модерация',
@@ -44,8 +54,6 @@ const NAV: { group: string; items: NavItem[] }[] = [
   },
 ];
 
-type Counts = { reports: number; payouts: number };
-
 /**
  * Раскладка админки: меню слева (на телефоне сверху), проверка роли admin.
  * Сервер всё равно проверяет роль на каждом запросе; здесь только понятный экран для остальных.
@@ -61,17 +69,23 @@ export function AdminShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isAdmin) return;
     let cancelled = false;
-    Promise.all([
-      api<{ total: number }>('/admin/reports?status=open', { auth: true }),
-      api<unknown[]>('/admin/payouts?status=requested', { auth: true }),
-    ])
-      .then(
-        ([r, p]) =>
-          !cancelled && setCounts({ reports: r.total, payouts: p.length }),
-      )
-      .catch(() => undefined);
+    const load = () =>
+      void Promise.all([
+        api<{ total: number }>('/admin/reports?status=open', { auth: true }),
+        api<unknown[]>('/admin/payouts?status=requested', { auth: true }),
+        api<MailState>('/admin/mail/state', { auth: true }),
+      ])
+        .then(
+          ([r, p, m]) =>
+            !cancelled &&
+            setCounts({ reports: r.total, payouts: p.length, mail: m.unread }),
+        )
+        .catch(() => undefined);
+    load();
+    window.addEventListener(ADMIN_COUNTS_EVENT, load);
     return () => {
       cancelled = true;
+      window.removeEventListener(ADMIN_COUNTS_EVENT, load);
     };
   }, [isAdmin, here]);
 

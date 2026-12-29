@@ -24,6 +24,8 @@ const ACTION: Record<string, string> = {
   delete_comment: 'Удалил комментарий',
   resolve_report: 'Принял меры по жалобе',
   dismiss_report: 'Закрыл жалобу без мер',
+  send_mail: 'Отправил письмо',
+  delete_mail: 'Удалил переписку',
 };
 
 export function Audit() {
@@ -34,6 +36,8 @@ export function Audit() {
       <Link href={`/admin/users/${r.targetId}`}>{t('пользователь')}</Link>
     ) : r.targetType === 'post' ? (
       <Link href={`/p/${r.targetId}`}>{t('пост')}</Link>
+    ) : r.targetType === 'mail' && r.action !== 'delete_mail' ? (
+      <Link href={`/admin/mail/${r.targetId}`}>{t('письмо')}</Link>
     ) : (
       <span className={a.muted}>{r.targetId}</span>
     );

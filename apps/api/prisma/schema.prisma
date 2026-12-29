@@ -94,6 +94,7 @@ model User {
   reports             Report[]             @relation("Reporter")
   resolvedReports     Report[]             @relation("ReportResolver")
   adminActions        AdminAction[]
+  sentMails           MailMessage[]
   pollVotes           PollVote[]
   liveChat            LiveChatMessage[]
   liveViews           LiveViewer[]
@@ -1296,4 +1297,102 @@ model DirectMessage {
 
   @@index([conversationId, createdAt])
   @@index([contentId])
+}
+
+// ---------- Почта поддержки (support@crevo.uz) в админке ----------
+
+enum MailThreadStatus {
+  open
+  closed
+  spam
+}
+
+enum MailDirection {
+  inbound
+  outbound
+}
+
+/// received: входящее. Остальное про исходящие: sending -> sent -> delivered, либо failed/bounced.
+enum MailStatus {
+  received
+  sending
+  sent
+  delivered
+  failed
+  bounced
+}
+
+/// Переписка с одним адресом на одну тему.
+model MailThread {
+  id            String           @id @default(cuid())
+  subject       String
+  /// Адрес собеседника в нижнем регистре.
+  contactEmail  String
+  contactName   String?
+  status        MailThreadStatus @default(open)
+  unread        Boolean          @default(false)
+  /// Начало последнего письма и его направление: для списка.
+  preview       String           @default("")
+  lastDirection MailDirection
+  lastMessageAt DateTime
+  createdAt     DateTime         @default(now())
+
+  messages MailMessage[]
+
+  @@index([status, lastMessageAt])
+  @@index([contactEmail])
+}
+
+model MailMessage {
+  id         String        @id @default(cuid())
+  threadId   String
+  thread     MailThread    @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  direction  MailDirection
+  status     MailStatus
+  /// id письма в Resend: по нему вебхук не создаёт дубль и обновляет статус доставки.
+  providerId String?       @unique
+  /// Заголовок Message-ID: по нему ответы попадают в ту же переписку.
+  messageId  String?
+  fromEmail  String
+  fromName   String?
+  /// Куда отвечать, если отправитель указал другой адрес (Reply-To).
+  replyTo    String?
+  to         String[]
+  cc         String[]
+  subject    String
+  text       String        @default("")
+  html       String?
+  /// Проверка отправителя (DMARC) не прошла: адрес мог быть подделан.
+  suspicious Boolean       @default(false)
+  error      String?
+  sentById   String?
+  sentBy     User?         @relation(fields: [sentById], references: [id], onDelete: SetNull)
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  attachments MailAttachment[]
+
+  @@index([threadId, createdAt])
+  @@index([messageId])
+}
+
+/// Вложение входящего письма. Resend хранит файлы 30 дней, поэтому копируем их к себе.
+model MailAttachment {
+  id          String      @id @default(cuid())
+  messageId   String
+  message     MailMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  providerId  String
+  fileName    String
+  contentType String
+  sizeBytes   Int
+  /// null: ещё не скопировано, скачаем при первом открытии.
+  storageKey  String?
+
+  @@index([messageId])
+}
+
+/// Удалённые навсегда письма: кнопка «Проверить почту» не должна вернуть их из Resend.
+model MailDeleted {
+  providerId String   @id
+  deletedAt  DateTime @default(now())
 }

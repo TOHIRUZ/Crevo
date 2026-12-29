@@ -184,3 +184,14 @@ export const CapIcon = (p: P) => (
     <path d="M6 11.3V16c0 1.4 2.7 3 6 3s6-1.6 6-3v-4.7M22 9.5V15" />
   </Icon>
 );
+export const PhoneIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M6.5 3.5h2.6l1.6 4.3-2 1.6a12 12 0 0 0 5.9 5.9l1.6-2 4.3 1.6v2.6a2.5 2.5 0 0 1-2.7 2.5A16.3 16.3 0 0 1 4 6.2a2.5 2.5 0 0 1 2.5-2.7Z" />
+  </Icon>
+);
+export const MailIcon = (p: P) => (
+  <Icon {...p}>
+    <rect x="3" y="5" width="18" height="14" rx="3" />
+    <path d="m4 7.5 8 6 8-6" />
+  </Icon>
+);
